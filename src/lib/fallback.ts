@@ -26,6 +26,32 @@ export function fallback(stats: GitStats): AuditResponse {
         ? "Santa reviewed a cached public GitHub sample."
         : "Santa reviewed a fictional rehearsal sample."
       : null;
+  const headline = !n
+    ? "The ledger is blank"
+    : lazy.length >= 3
+      ? "Chief of vague commits"
+      : late >= 3
+        ? "Midnight shift captain"
+        : weekend > n / 2
+          ? "Weekend workshop regular"
+          : sampleCommits.some((c) =>
+                /\b(tests?|docs?|readme)\b/i.test(c.message),
+              )
+            ? "Keeper of the checklist"
+            : nice
+              ? "On the sleigh crew"
+              : "On wrapping duty";
+  const chorus = !n
+    ? "Blank pages in the book tonight"
+    : lazy.length >= 2
+      ? "Santa needs a longer clue"
+      : late >= 2
+        ? "Coding by the midnight moon"
+        : weekend > n / 2
+          ? "Working through the weekend snow"
+          : nice
+            ? "Pack the sleigh and ring the bells"
+            : "Lock the gifts and hide the keys";
   const receipts: AuditResponse["receipts"] = n
     ? [
         {
@@ -69,16 +95,12 @@ export function fallback(stats: GitStats): AuditResponse {
     stats,
     score,
     tier,
-    headline: !n
-      ? "The ledger is blank"
-      : nice
-        ? "On the sleigh crew"
-        : "On wrapping duty",
+    headline,
     verdictSummary: !n
       ? "No public commits could be verified. Check the spelling or try again later for a score based on public evidence."
       : nice
-        ? `${provenance ?? ("Santa reviewed " + who + "'s commits.")} He saved ${who} a seat up front.`
-        : `${provenance ?? ("Santa has questions for " + who + ".")} The gift box stays locked.`,
+        ? `${provenance ?? "Santa reviewed " + who + "'s commits."} He saved ${who} a seat up front.`
+        : `${provenance ?? "Santa has questions for " + who + "."} The gift box stays locked.`,
     receipts,
     carol: {
       title: "The Ballad of " + who,
@@ -86,11 +108,7 @@ export function fallback(stats: GitStats): AuditResponse {
       lines: [
         "Jingle bells, GitHub spells",
         who + " leads the way",
-        !n
-          ? "Blank pages in the book tonight"
-          : nice
-            ? "Pack the sleigh and ring the bells"
-            : "Lock the gifts and hide the keys",
+        chorus,
         !n
           ? "Try another day!"
           : nice

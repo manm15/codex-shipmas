@@ -1,7 +1,25 @@
 import type { AuditResponse } from "./types";
-export const keyFor = (req: Request) =>
-  req.headers.get("x-openai-api-key")?.trim() ||
-  process.env.OPENAI_API_KEY?.trim();
+// Protect the shared demo key from bursts. A session key uses its own quota.
+// This is per running server instance, not a distributed spending cap.
+export function minuteBudget(limit: number) {
+  let start = 0, count = 0;
+  return (now: number) => {
+    if (now - start >= 60000) {
+      start = now;
+      count = 0;
+    }
+    if (count >= limit) return false;
+    count++;
+    return true;
+  };
+}
+const allowSharedCall = minuteBudget(60);
+export function keyFor(req: Request) {
+  const session = req.headers.get("x-openai-api-key")?.trim();
+  if (session) return session;
+  const shared = process.env.OPENAI_API_KEY?.trim();
+  return shared && allowSharedCall(Date.now()) ? shared : undefined;
+}
 export async function openAI(
   path: "audio/speech" | "chat/completions",
   key: string,

@@ -141,9 +141,9 @@ export function useAuditController({ initialTarget, apiKey, muted }: {
       }).then(async response => response.ok ? (await response.json()).rows as Row[] : [])
         .catch(() => []);
       const response = await fetch("/api/audit", {
-        method: "POST", body,
+        method: "POST", body, mode: "same-origin", redirect: "error",
         headers: key ? { ...headers, "x-openai-api-key": key } : headers,
-        signal: request.signal,
+        signal: AbortSignal.any([request.signal, AbortSignal.timeout(12000)]),
       });
       if (!response.ok) {
         if (response.status === 400) {

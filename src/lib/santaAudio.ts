@@ -20,6 +20,8 @@ export async function requestSpeech(
   try {
     const response = await fetch("/api/tts", {
       method: "POST",
+      mode: "same-origin",
+      redirect: "error",
       headers: {
         "Content-Type": "application/json",
         ...(apiKey ? { "x-openai-api-key": apiKey } : {}),

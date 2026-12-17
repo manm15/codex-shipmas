@@ -9,7 +9,12 @@ type Profile = {
   followers: number;
   public_repos: number;
 };
-type Repo = { full_name: string; private: boolean; language: string };
+type Repo = {
+  full_name: string;
+  private: boolean;
+  visibility?: string;
+  language: string;
+};
 type Event = { type: string; repo: { name: string }; public: boolean };
 type Commit = {
   sha: string;
@@ -67,10 +72,13 @@ const profile = (target: Target, end: number) =>
 const details = (slug: string, end: number) =>
   github<Repo>("/repos/" + pathFor(slug), end);
 const available = (r: Repo | null): r is Repo =>
-  !!r && r.private === false && !!validRepo(r.full_name);
+  !!r &&
+  r.private === false &&
+  (!r.visibility || r.visibility === "public") &&
+  !!validRepo(r.full_name);
 
 export async function collect(t: Target) {
-  const empty = () => preset(t.slug) ?? statsFor(t.slug);
+  const empty = () => preset(t.slug) ?? statsFor(t.slug, [], true);
   if (isFixture(t.slug)) return empty();
   const end = Date.now() + 4900;
   const base = "/users/" + encodeURIComponent(t.login);
@@ -88,11 +96,16 @@ export async function collect(t: Target) {
   const personal = !t.repo && user.type === "User";
   const organization = user.type === "Organization";
   const candidates = (repos ?? []).filter(available);
+  if (t.repo && !candidates.length) return empty();
   // Public push events identify active repositories even without a commits payload.
   const recent = (events ?? [])
     .filter(
-      (e) => e.type === "PushEvent" && e.public && validRepo(e.repo?.name) &&
-        (!organization || e.repo.name.toLowerCase().startsWith(t.login.toLowerCase() + "/")),
+      (e) =>
+        e.type === "PushEvent" &&
+        e.public &&
+        validRepo(e.repo?.name) &&
+        (!organization ||
+          e.repo.name.toLowerCase().startsWith(t.login.toLowerCase() + "/")),
     )
     .map((e) => e.repo.name);
   const names = [
@@ -100,6 +113,14 @@ export async function collect(t: Target) {
   ].slice(0, 3);
   const batches = await Promise.all(
     names.map(async (repo) => {
+      // A repo seen in an old public event may have changed visibility.
+      // Recheck before using an authenticated commits request outside the public list.
+      if (
+        process.env.GITHUB_TOKEN &&
+        !candidates.some((r) => r.full_name === repo) &&
+        !available(await details(repo, end))
+      )
+        return [];
       const commits = await github<Commit[]>(
         "/repos/" +
           pathFor(repo) +
@@ -169,6 +190,7 @@ export async function pulls(t: Target): Promise<Row[]> {
     );
     if (
       !validRepo(repo) ||
+      (t.repo && repo.toLowerCase() !== t.slug.toLowerCase()) ||
       !Number.isFinite(Date.parse(item.created_at)) ||
       !item.title ||
       !Number.isInteger(item.number)

@@ -1,10 +1,10 @@
 import { input } from "@/lib/request";
 import { keyFor, openAI } from "@/lib/openai";
 export async function POST(req: Request) {
-  const key = keyFor(req);
   const text = await input(req, "text");
   if (typeof text !== "string" || !text.trim() || text.length > 500)
     return Response.json({ fallback: true }, { status: 400 });
+  const key = keyFor(req);
   if (key) {
     try {
       const r = await openAI(

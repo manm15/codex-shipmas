@@ -11,10 +11,13 @@ export async function POST(req: Request) {
       { status: 400 },
     );
   const stats = await collect(t).catch(
-    () => preset(t.slug) ?? statsFor(t.slug),
+    () => preset(t.slug) ?? statsFor(t.slug, [], true),
   );
+  const base = fallback(stats);
+  const canEnhance =
+    stats.dataSource === "github_live" && stats.commitsAnalysed > 0;
   return Response.json(
-    await enhance(fallback(stats), keyFor(req), req.signal),
+    canEnhance ? await enhance(base, keyFor(req), req.signal) : base,
     { headers: { "Cache-Control": "no-store" } },
   );
 }
