@@ -190,11 +190,12 @@ export default function AuditExperience({ initialTarget }: { initialTarget?: str
     window.requestAnimationFrame(() => activeKeepsake.current?.focus());
   }
   const [muted, setMuted] = useState(false);
+  const [soundEnabled, setSoundEnabled] = useState(false);
   const [loadingStep, setLoadingStep] = useState(0);
   const [carolPlaying, setCarolPlaying] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
   const resultRef = useRef<HTMLDivElement>(null);
-  const { target, result, sheet, beat, caption, error, submit, frame, advanceFrame, skip, replay, reset } =
+  const { target, result, sheet, beat, caption, error, submit, frame, advanceFrame, skip, replay, reset, unlockSound } =
     useAuditController({ initialTarget, apiKey, muted });
   const complete = beat === "result" && result;
   const hasEvidence = (result?.stats.commitsAnalysed ?? 0) > 0;
@@ -276,7 +277,7 @@ export default function AuditExperience({ initialTarget }: { initialTarget?: str
       if (value && parseTarget(value)) {
         event.preventDefault();
         setInput(value);
-        void submit(value);
+        auditWithSound(value);
       }
     }
     window.addEventListener("paste", paste);
@@ -284,7 +285,19 @@ export default function AuditExperience({ initialTarget }: { initialTarget?: str
   }, [keyOpen, chatOpen, shelf, beat, submit]);
 
   function toggleMuted() {
-    setMuted((current) => !current);
+    if (!soundEnabled || muted) {
+      unlockSound();
+      if (initialTarget && !soundEnabled && result?.stats.commitsAnalysed) replay();
+      setSoundEnabled(true);
+      setMuted(false);
+      return;
+    }
+    setMuted(true);
+  }
+
+  function auditWithSound(value: string) {
+    setSoundEnabled(true);
+    void submit(value);
   }
 
   return (
@@ -298,7 +311,11 @@ export default function AuditExperience({ initialTarget }: { initialTarget?: str
         <div className="pole-tools">
           {!film && !waiting && collection.length > 0 && <button ref={shelfButton} type="button" className="talk-santa" onClick={() => void openShelf()}>Collection</button>}
           {!film && !waiting && <button type="button" className="talk-santa" onClick={() => setChatOpen(true)}>Talk to Santa</button>}
-          <button type="button" onClick={toggleMuted} aria-pressed={muted} aria-label={muted ? "Sound off" : "Sound on"}><Icon name={muted ? "muted" : "sound"} /></button>
+          <button type="button" className={!soundEnabled ? "talk-santa" : undefined}
+            onClick={toggleMuted} aria-pressed={soundEnabled && !muted}
+            aria-label={!soundEnabled || muted ? "Enable sound" : "Mute sound"}>
+            <Icon name={muted ? "muted" : "sound"} />{!soundEnabled && <span>Enable sound</span>}
+          </button>
           <button type="button" className="pole-key" aria-label="OpenAI key" onClick={() => setKeyOpen(true)}>
             <Icon name="key" />{(apiKey || serverKey) && <span className="status-dot active" />}
           </button>
@@ -306,7 +323,7 @@ export default function AuditExperience({ initialTarget }: { initialTarget?: str
       </header>
       {complete ? (
         <div ref={resultRef} tabIndex={-1} className="result-focus">
-          <AuditCard audit={result} target={target || result.stats.username} onReplay={() => { setGift(null); setCarolPlaying(false); replay(); window.scrollTo(0,0); }} onReset={newAudit} />
+          <AuditCard audit={result} target={target || result.stats.username} onReplay={() => { setGift(null); setCarolPlaying(false); setSoundEnabled(true); replay(); window.scrollTo(0,0); }} onReset={newAudit} />
           {hasEvidence && <XShare target={target || result.stats.username} />}
 
         </div>
@@ -320,7 +337,7 @@ export default function AuditExperience({ initialTarget }: { initialTarget?: str
         <section className="mail" aria-label="GitHub audit">
           <h1>Git Naughty or Nice?</h1>
           <button className="wave-santa" type="button" onClick={() => window.dispatchEvent(new Event("shipmas:wave"))}>Wave to Santa <span aria-hidden="true">✦</span></button>
-          <form className="search-form" onSubmit={event => { event.preventDefault(); void submit(input); }}>
+          <form className="search-form" onSubmit={event => { event.preventDefault(); auditWithSound(input); }}>
             <label htmlFor="audit-target" className="sr-only">GitHub handle or repository</label>
             <Icon name="github" />
             <input id="audit-target" ref={inputRef} value={input} onChange={event => setInput(event.target.value)}
@@ -329,7 +346,7 @@ export default function AuditExperience({ initialTarget }: { initialTarget?: str
                 if (parseTarget(value)) {
                   event.preventDefault();
                   setInput(value);
-                  void submit(value);
+                  auditWithSound(value);
                 }
               }} placeholder="Paste a GitHub username or repo" autoCapitalize="none" autoComplete="off" spellCheck={false} />
             <button type="submit" className="check-button" aria-label="Check the List"><span>Check the List</span><Icon name="arrow" /></button>
@@ -338,7 +355,7 @@ export default function AuditExperience({ initialTarget }: { initialTarget?: str
           <div className="examples">
             <span>Try</span>
             {presets.map(preset => (
-              <button type="button" key={preset} onClick={() => { setInput(preset); void submit(preset); }}>
+              <button type="button" key={preset} onClick={() => { setInput(preset); auditWithSound(preset); }}>
                 {preset === "chaos-elf" ? "chaos-elf · demo" : preset}
               </button>
             ))}
@@ -424,7 +441,7 @@ export default function AuditExperience({ initialTarget }: { initialTarget?: str
       </KeepsakeDialog>}
       {chatOpen && <SantaChat apiKey={apiKey} muted={muted} onClose={closeChat}
         onTalking={value => { chatTalking.current = value; }}
-        onAudit={value => { closeChat(); setGift(null); setInput(value); void submit(value); }} />}
+        onAudit={value => { closeChat(); setGift(null); setInput(value); auditWithSound(value); }} />}
       {keyOpen && <ApiKeyDialog sessionKey={apiKey ?? ""} serverKey={serverKey} onSave={saveKey} onClose={() => setKeyOpen(false)} />}
     </main>
   );

@@ -40,7 +40,7 @@ export async function openAI(
       AbortSignal.timeout(path === "audio/speech" ? 5500 : 4200),
     ]),
   });
-  if (!res.ok) throw Error("Unavailable");
+  if (!res.ok) throw Object.assign(Error("OpenAI request unavailable"), { status: res.status });
   return res;
 }
 const string = { type: "string" };

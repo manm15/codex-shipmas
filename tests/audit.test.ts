@@ -37,6 +37,13 @@ test("accepts profiles and repos only", () => {
     parseTarget("https://www.github.com/Alice/x%2Ejs/?tab=readme#build")?.slug,
     "Alice/x.js",
   );
+  for (const link of [
+    "https://github.com/Alice/workshop.git",
+    "github.com/Alice/workshop/tree/feat/new-sleigh",
+    "https://github.com/Alice/workshop/pull/17#discussion_r123",
+    "https://github.com/Alice/workshop/issues/3?tab=comments",
+    "https://github.com/Alice/workshop/blob/main/path%20to/file.js",
+  ]) assert.equal(parseTarget(link)?.slug, "Alice/workshop");
   assert.equal(linkFor("a/x.js"), "/u/a?repo=x.js");
   for (const s of [
     "",
@@ -47,6 +54,8 @@ test("accepts profiles and repos only", () => {
     "https://x.com/u",
     "a/%2f",
     "https://github.com/a/x%2Fy",
+    "https://github.com/a/x%2Fy/tree/main",
+    "https://github.com/a/b/unrecognized",
     "https://github.com/a/%2E%2E",
     "https://github.com/a/x%ZZ",
     "-a",
@@ -383,8 +392,8 @@ test("repo audit keeps all authors, uses UTC and scopes PR rows", async () => {
     return Response.json({ type: "User", public_repos: 1, followers: 0 });
   };
   const [result, pr] = await Promise.all([
-    audit(req("bell/ring")),
-    pulls(req("bell/ring")),
+    audit(req("https://github.com/bell/ring/tree/main")),
+    pulls(req("https://github.com/bell/ring/pull/7")),
   ]);
   const out = await result.json();
   assert.equal(out.stats.commitsAnalysed, 1);
@@ -393,6 +402,56 @@ test("repo audit keeps all authors, uses UTC and scopes PR rows", async () => {
   assert.equal(urls.filter((u) => u.endsWith("/repos/bell/ring")).length, 1);
   assert.ok(!urls.some((u) => u.includes("author=")));
 });
+test("empty repositories leave room for later evidence within a six-repository limit", async () => {
+  const calls: string[] = [];
+  global.fetch = async (input) => {
+    const url = new URL(String(input));
+    if (url.pathname.endsWith("/repos")) {
+      assert.equal(url.searchParams.get("sort"), "pushed");
+      return Response.json(Array.from({ length: 8 }, (_, index) => ({
+        private: false,
+        full_name: `sample-author/workshop-${index + 1}`,
+      })));
+    }
+    if (url.pathname.endsWith("/events/public")) return Response.json([]);
+    if (url.pathname.endsWith("/commits")) {
+      calls.push(url.pathname);
+      assert.equal(url.searchParams.get("author"), "sample-author");
+      if (!url.pathname.includes("workshop-5/")) return new Response(null, { status: 409 });
+      return Response.json([{
+        sha: "one",
+        author: { login: "sample-author" },
+        commit: {
+          message: "Test the sleigh bell",
+          author: { date: "2025-12-20T10:00:00Z" },
+        },
+      }]);
+    }
+    return Response.json({ type: "User", followers: 0, public_repos: 8 });
+  };
+  const { stats } = await (await audit(req("sample-author"))).json();
+  assert.equal(stats.dataSource, "github_live");
+  assert.equal(stats.commitsAnalysed, 1);
+  assert.equal(stats.sampleCommits[0].repo, "sample-author/workshop-5");
+  assert.equal(calls.length, 6);
+});
+
+test("an empty public repository and an unavailable commits endpoint have different provenance", async () => {
+  global.fetch = async (input) => {
+    const { pathname } = new URL(String(input));
+    if (pathname.startsWith("/users/")) return Response.json({ type: "User" });
+    if (pathname.endsWith("/commits")) {
+      return new Response(null, { status: pathname.includes("/busy/") ? 429 : 409 });
+    }
+    return Response.json({ private: false, full_name: pathname.slice("/repos/".length) });
+  };
+  for (const [repo, source] of [["empty", "github_live"], ["busy", "preset_fallback"]]) {
+    const { stats } = await (await audit(req(`workshop/${repo}`))).json();
+    assert.equal(stats.dataSource, source);
+    assert.equal(stats.commitsAnalysed, 0);
+  }
+});
+
 test("GitHub rate limits keep cached handles honest and unknowns unscored in the UI", async () => {
   global.fetch = async () => new Response(null, { status: 403 });
   const out = await (await audit(req("unknown-sample"))).json();

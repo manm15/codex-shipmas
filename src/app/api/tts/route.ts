@@ -28,6 +28,7 @@ export async function POST(req: Request) {
   if (typeof text !== "string" || !text.trim() || text.length > 500)
     return Response.json({ fallback: true }, { status: 400 });
   const key = keyFor(req);
+  let availability = key ? "no-audio" : "unconfigured-or-limited";
   if (key) {
     try {
       const r = await openAI(
@@ -51,9 +52,14 @@ export async function POST(req: Request) {
             },
           });
       }
-    } catch {
-      /* Browser speech is available without a server key. */
+    } catch (error) {
+      const status = error && typeof error === "object" && "status" in error ? error.status : null;
+      availability = typeof status === "number" ? `upstream-${status}`
+        : error instanceof TypeError ? "transport"
+        : error instanceof Error && /^(Abort|Timeout)Error$/.test(error.name) ? "timeout" : "unavailable";
     }
   }
-  return Response.json({ fallback: true });
+  return Response.json({ fallback: true }, {
+    headers: { "X-Shipmas-Audio": availability, "Cache-Control": "no-store" },
+  });
 }

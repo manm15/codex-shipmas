@@ -51,3 +51,5 @@ Use WASD or the arrow keys to walk Santa around the village. Open **Talk to Sant
 A nice verdict unlocks the sleigh present. Click the present or **Unwrap present**, then download the fictional keepsake as a GLB file. The local collection remembers unlocked designs in this browser. The collectible carries no subscription or credit value.
 
 Open **Certificate** and copy the README Markdown. Set `NEXT_PUBLIC_SHIPMAS_URL` to the app's public HTTPS origin at build time, or enter that address in the dialog. The badge endpoint recalculates the score from public activity after its cache expires. GitHub's image proxy controls when readers see the refreshed image. Private previews cannot serve embedded images to GitHub.
+
+For Sites, build with `node sites/build.mjs` and deploy the Worker artifact. Set `OPENAI_API_KEY` as a hosted runtime secret for shared demo audio. Set the optional `GITHUB_TOKEN` as a public-read runtime secret to reduce anonymous rate limits. The public app never sends either server secret to the browser. The in-app key stays available for a visitor's session.

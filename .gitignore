@@ -9,3 +9,6 @@ dist/
 *.log
 *.tsbuildinfo
 next-env.d.ts
+
+# Sites Worker build output
+sites-build/

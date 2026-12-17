@@ -1,0 +1,152 @@
+{
+  "andytyler": {
+    "username": "andytyler",
+    "name": "Andy Tyler",
+    "avatarUrl": "https://avatars.githubusercontent.com/u/45944192?v=4",
+    "publicRepos": 44,
+    "followers": 14,
+    "topLanguages": [
+      "Svelte",
+      "Swift",
+      "TypeScript",
+      "Ruby"
+    ],
+    "sampleCommits": [
+      {
+        "message": "Clarify the Shipmas sample submission confirmation (#84)",
+        "date": "2026-12-17T17:17:16.000Z",
+        "repo": "Demianeen/demo-queue"
+      },
+      {
+        "message": "Simplify Shipmas demo submissions to name, email and two links (#83)",
+        "date": "2026-12-17T16:18:09.000Z",
+        "repo": "Demianeen/demo-queue"
+      },
+      {
+        "message": "Add Shipmas · Night Bus to the event styles (#82)",
+        "date": "2026-12-17T15:34:41.000Z",
+        "repo": "Demianeen/demo-queue"
+      },
+      {
+        "message": "Add Dockerfile so deploys build with bun and run on Node 22",
+        "date": "2026-12-05T16:24:02.000Z",
+        "repo": "andytyler/pablo"
+      },
+      {
+        "message": "Generate images with OpenAI and store them on disk",
+        "date": "2026-12-05T16:17:34.000Z",
+        "repo": "andytyler/pablo"
+      },
+      {
+        "message": "Fix editor bugs found in click-through",
+        "date": "2026-12-05T15:57:16.000Z",
+        "repo": "andytyler/pablo"
+      },
+      {
+        "message": "Trim dead image options and duplicated text-layer markup in the editor",
+        "date": "2026-12-05T15:51:18.000Z",
+        "repo": "andytyler/pablo"
+      },
+      {
+        "message": "Extract Inspector and its four tab panels from UnifiedEditor",
+        "date": "2026-12-05T15:50:33.000Z",
+        "repo": "andytyler/pablo"
+      },
+      {
+        "message": "Extract ToolRail component from UnifiedEditor",
+        "date": "2026-12-05T15:43:42.000Z",
+        "repo": "andytyler/pablo"
+      },
+      {
+        "message": "Switch editor icons to @lucide/svelte and drop unused imports",
+        "date": "2026-12-05T15:43:04.000Z",
+        "repo": "andytyler/pablo"
+      },
+      {
+        "message": "Extract pure editor helpers to color.ts, layer.ts and utils.ts with colour tests",
+        "date": "2026-12-05T15:42:52.000Z",
+        "repo": "andytyler/pablo"
+      },
+      {
+        "message": "Extract editor option lists to constants.ts",
+        "date": "2026-12-05T15:41:48.000Z",
+        "repo": "andytyler/pablo"
+      }
+    ]
+  },
+  "analysttom": {
+    "username": "AnalystTom",
+    "name": "Thomas",
+    "avatarUrl": "https://avatars.githubusercontent.com/u/85899536?v=4",
+    "publicRepos": 67,
+    "followers": 46,
+    "topLanguages": [
+      "TypeScript",
+      "Java",
+      "Go",
+      "Shell"
+    ],
+    "sampleCommits": [
+      {
+        "message": "Import the RoBots source snapshot",
+        "date": "2026-12-17T11:49:10.000Z",
+        "repo": "AnalystTom/RoBots"
+      },
+      {
+        "message": "docs: point the earlier RoBots README to the current project",
+        "date": "2026-12-06T16:41:10.000Z",
+        "repo": "AnalystTom/robots-app"
+      },
+      {
+        "message": "Merge pull request #27 from AnalystTom/fm/robots-desktop-chrome-import",
+        "date": "2026-11-26T11:54:10.000Z",
+        "repo": "AnalystTom/robots-app"
+      },
+      {
+        "message": "Add pr-proof CI review and Greptile config (#37)",
+        "date": "2026-11-26T07:52:16.000Z",
+        "repo": "AnalystTom/robots-app"
+      },
+      {
+        "message": "no-mistakes(ci): Fixed the failing \"Lint and typecheck\" check, which also caused the \"Checks\" aggregator to fail. Root cause: packages/adapters/src/bot-secrets-generate.test.ts:255 created a VaultCredential sign-in fixtu",
+        "date": "2026-11-26T04:31:12.000Z",
+        "repo": "AnalystTom/robots-app"
+      },
+      {
+        "message": "no-mistakes(lint): remove unsupported-phase JSDoc, biome clean",
+        "date": "2026-11-25T23:42:54.000Z",
+        "repo": "AnalystTom/robots-app"
+      },
+      {
+        "message": "no-mistakes(document): Clarify keyring limit, fix import order",
+        "date": "2026-11-25T23:41:29.000Z",
+        "repo": "AnalystTom/robots-app"
+      },
+      {
+        "message": "no-mistakes(review): Add sign-in item hidden-from-bot regression test",
+        "date": "2026-11-25T23:15:33.000Z",
+        "repo": "AnalystTom/robots-app"
+      },
+      {
+        "message": "no-mistakes(review): Remove removedSessionBots pass-through wrapper",
+        "date": "2026-11-25T23:05:01.000Z",
+        "repo": "AnalystTom/robots-app"
+      },
+      {
+        "message": "Merge remote-tracking branch 'origin/main' into fm/robots-desktop-chrome-import",
+        "date": "2026-11-25T22:42:18.000Z",
+        "repo": "AnalystTom/robots-app"
+      },
+      {
+        "message": "Merge pull request #38 from AnalystTom/fm/robots-app-onboarding-checkout",
+        "date": "2026-11-25T22:08:56.000Z",
+        "repo": "AnalystTom/robots-app"
+      },
+      {
+        "message": "Merge pull request #39 from AnalystTom/fm/robots-main-sync-beta-fixforward",
+        "date": "2026-11-25T22:06:05.000Z",
+        "repo": "AnalystTom/robots-app"
+      }
+    ]
+  }
+}
