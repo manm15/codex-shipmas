@@ -46,7 +46,10 @@ const subject = (s: string) =>
     .slice(0, 220);
 // Share concurrent lookups (audit and pulls both need profile type). Never cache failures.
 type Lookup<T> = { data: T | null; status: number };
-const cache = new Map<string, { until: number; result: Promise<Lookup<unknown>> }>();
+const cache = new Map<
+  string,
+  { until: number; result: Promise<Lookup<unknown>> }
+>();
 async function lookup<T>(path: string, deadline: number): Promise<Lookup<T>> {
   const left = deadline - Date.now();
   if (left <= 0) return { data: null, status: 0 };
@@ -68,7 +71,10 @@ async function lookup<T>(path: string, deadline: number): Promise<Lookup<T>> {
           ...(token ? { Authorization: "Bearer " + token } : {}),
         },
       })
-        .then(async (r) => ({ data: r.ok ? await r.json() : null, status: r.status }))
+        .then(async (r) => ({
+          data: r.ok ? await r.json() : null,
+          status: r.status,
+        }))
         .catch(() => ({ data: null, status: 0 }));
   if (cache.size >= 128) cache.delete(cache.keys().next().value!);
   cache.set(key, { until: Date.now() + 60000, result });
@@ -88,8 +94,9 @@ const available = (r: Repo | null): r is Repo =>
   (!r.visibility || r.visibility === "public") &&
   validRepo(r.full_name);
 const sameRepo = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
+const rateLimited = (status: number) => status === 403 || status === 429;
 const unavailable = (status: number) =>
-  status === 0 || status === 401 || status === 403 || status === 429 || status >= 500;
+  status === 0 || status === 401 || rateLimited(status) || status >= 500;
 
 export async function collect(t: Target) {
   const empty = () => preset(t.slug) ?? statsFor(t.slug, [], true);
@@ -109,7 +116,10 @@ export async function collect(t: Target) {
   if (!user) return empty();
   const personal = !t.repo && user.type === "User";
   const organization = user.type === "Organization";
-  const candidates = (Array.isArray(repoResult.data) ? repoResult.data : [repoResult.data])
+  const repositoriesFromGitHub = Array.isArray(repoResult.data)
+    ? repoResult.data
+    : [repoResult.data];
+  const candidates = repositoriesFromGitHub
     .filter(available)
     .filter((r) =>
       t.repo
@@ -134,53 +144,58 @@ export async function collect(t: Target) {
   }
   const repositories = [...names.values()];
   const readCommits = async (repo: string) => {
-      // A repo seen in an old public event may have changed visibility.
-      // Recheck before using an authenticated commits request outside the public list.
-      if (
-        (process.env.GITHUB_TOKEN || localGithubEnabled()) &&
-        !candidates.some((r) => sameRepo(r.full_name, repo))
-      ) {
-        const { data, status } = await lookup<Repo>("/repos/" + pathFor(repo), end);
-        if (!available(data) || !sameRepo(data.full_name, repo)) return { commits: [], status };
-      }
-      const result = await lookup<Commit[]>(
-        "/repos/" +
-          pathFor(repo) +
-          "/commits?per_page=12" +
-          (personal ? "&author=" + encodeURIComponent(t.login) : ""),
+    // A repo seen in an old public event may have changed visibility.
+    // Recheck before using an authenticated commits request outside the public list.
+    if (
+      (process.env.GITHUB_TOKEN || localGithubEnabled()) &&
+      !candidates.some((r) => sameRepo(r.full_name, repo))
+    ) {
+      const { data, status } = await lookup<Repo>(
+        "/repos/" + pathFor(repo),
         end,
       );
-      const commits = (result.data ?? []).flatMap((c) => {
-        if (
-          personal &&
-          c.author?.login?.toLowerCase() !== t.login.toLowerCase()
-        )
-          return [];
-        const date = c.commit?.author?.date || c.commit?.committer?.date;
-        const message = subject(c.commit?.message ?? "");
-        if (!c.sha || !message || !date || !Number.isFinite(Date.parse(date)))
-          return [];
-        return [
-          { sha: c.sha, message, repo, date: new Date(date).toISOString() },
-        ];
-      });
-      return { commits, status: result.status };
+      if (!available(data) || !sameRepo(data.full_name, repo))
+        return { commits: [], status };
+    }
+    const result = await lookup<Commit[]>(
+      "/repos/" +
+        pathFor(repo) +
+        "/commits?per_page=12" +
+        (personal ? "&author=" + encodeURIComponent(t.login) : ""),
+      end,
+    );
+    const commits = (result.data ?? []).flatMap((c) => {
+      if (personal && c.author?.login?.toLowerCase() !== t.login.toLowerCase())
+        return [];
+      const date = c.commit?.author?.date || c.commit?.committer?.date;
+      const message = subject(c.commit?.message ?? "");
+      if (!c.sha || !message || !date || !Number.isFinite(Date.parse(date)))
+        return [];
+      return [{ sha: c.sha, message, repo, date: new Date(date).toISOString() }];
+    });
+    return { commits, status: result.status };
   };
   const batches = await Promise.all(repositories.slice(0, 3).map(readCommits));
-  if (!batches.some(({ commits }) => commits.length) &&
-      batches.some(({ status }) => !unavailable(status))) {
-    batches.push(...await Promise.all(repositories.slice(3, 6).map(readCommits)));
+  if (
+    !batches.some(({ commits, status }) => commits.length || rateLimited(status)) &&
+    batches.some(({ status }) => !unavailable(status))
+  ) {
+    batches.push(...(await Promise.all(repositories.slice(3, 6).map(readCommits))));
   }
-  const unique = new Map(batches.flatMap(({ commits }) => commits).map((c) => [c.sha, c]));
+  const unique = new Map(
+    batches.flatMap(({ commits }) => commits).map((c) => [c.sha, c]),
+  );
   const sample = [...unique.values()]
     .sort((a, b) => b.date.localeCompare(a.date))
     .slice(0, 12)
     .map(({ message, date, repo }) => ({ message, date, repo }));
-  if (!sample.length && (
-    preset(t.slug) || unavailable(repoResult.status) ||
-    (eventResult && unavailable(eventResult.status)) ||
-    batches.some(({ status }) => unavailable(status))
-  )) return empty();
+  if (
+    !sample.length &&
+    (preset(t.slug) ||
+      unavailable(repoResult.status) ||
+      (eventResult && unavailable(eventResult.status)) ||
+      batches.some(({ status }) => unavailable(status)))
+  ) return empty();
   return {
     ...statsFor(t.slug, sample),
     name: user.name ?? null,
