@@ -35,24 +35,29 @@ type Issue = {
 const api = "https://api.github.com";
 const pathFor = (slug: string) =>
   slug.split("/").map(encodeURIComponent).join("/");
-const validRepo = (s: string) =>
-  parseTarget(s)?.repo && parseTarget(s)?.slug === s;
+const validRepo = (s: string) => {
+  const target = parseTarget(s);
+  return !!target?.repo && target.slug === s;
+};
 const subject = (s: string) =>
   s
     .split(/[\r\n]/)[0]
     .trim()
     .slice(0, 220);
 // Share concurrent lookups (audit and pulls both need profile type). Never cache failures.
-const cache = new Map<string, { until: number; data: Promise<unknown> }>();
-async function github<T>(path: string, deadline: number): Promise<T | null> {
+type Lookup<T> = { data: T | null; status: number };
+const cache = new Map<string, { until: number; result: Promise<Lookup<unknown>> }>();
+async function lookup<T>(path: string, deadline: number): Promise<Lookup<T>> {
   const left = deadline - Date.now();
-  if (left <= 0) return null;
-  const old = cache.get(path);
-  if (old && old.until > Date.now()) return old.data as Promise<T | null>;
+  if (left <= 0) return { data: null, status: 0 };
   const token = process.env.GITHUB_TOKEN;
+  const local = localGithubEnabled();
+  const key = (local ? "local" : token ? "authenticated" : "public") + path;
+  const old = cache.get(key);
+  if (old && old.until > Date.now()) return old.result as Promise<Lookup<T>>;
   const timeout = Math.min(2600, left);
-  const data = localGithubEnabled()
-    ? localGithub(path, timeout)
+  const result = local
+    ? localGithub(path, timeout).then((data) => ({ data, status: data ? 200 : 0 }))
     : fetch(api + path, {
         redirect: "error",
         cache: "no-store",
@@ -63,14 +68,16 @@ async function github<T>(path: string, deadline: number): Promise<T | null> {
           ...(token ? { Authorization: "Bearer " + token } : {}),
         },
       })
-        .then(async (r) => (r.ok ? await r.json() : null))
-        .catch(() => null);
+        .then(async (r) => ({ data: r.ok ? await r.json() : null, status: r.status }))
+        .catch(() => ({ data: null, status: 0 }));
   if (cache.size >= 128) cache.delete(cache.keys().next().value!);
-  cache.set(path, { until: Date.now() + 60000, data });
-  const result = await data;
-  if (!result && cache.get(path)?.data === data) cache.delete(path);
-  return result as T | null;
+  cache.set(key, { until: Date.now() + 60000, result });
+  const response = await result;
+  if (!response.data && cache.get(key)?.result === result) cache.delete(key);
+  return response as Lookup<T>;
 }
+const github = async <T>(path: string, deadline: number) =>
+  (await lookup<T>(path, deadline)).data;
 const profile = (target: Target, end: number) =>
   github<Profile>("/users/" + encodeURIComponent(target.login), end);
 const details = (slug: string, end: number) =>
@@ -79,36 +86,39 @@ const available = (r: Repo | null): r is Repo =>
   !!r &&
   r.private === false &&
   (!r.visibility || r.visibility === "public") &&
-  !!validRepo(r.full_name);
+  validRepo(r.full_name);
+const sameRepo = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
+const unavailable = (status: number) =>
+  status === 0 || status === 401 || status === 403 || status === 429 || status >= 500;
 
 export async function collect(t: Target) {
   const empty = () => preset(t.slug) ?? statsFor(t.slug, [], true);
   if (isFixture(t.slug)) return empty();
   const end = Date.now() + 4900;
   const base = "/users/" + encodeURIComponent(t.login);
-  const [user, repos, events] = await Promise.all([
+  const [user, repoResult, eventResult] = await Promise.all([
     profile(t, end),
     t.repo
-      ? details(t.slug, end).then((r) => (r ? [r] : []))
-      : github<Repo[]>(
-          base + "/repos?type=owner&sort=updated&per_page=10",
+      ? lookup<Repo>("/repos/" + pathFor(t.slug), end)
+      : lookup<Repo[]>(
+          base + "/repos?type=owner&sort=pushed&per_page=10",
           end,
         ),
-    t.repo ? [] : github<Event[]>(base + "/events/public?per_page=50", end),
+    t.repo ? null : lookup<Event[]>(base + "/events/public?per_page=50", end),
   ]);
   if (!user) return empty();
   const personal = !t.repo && user.type === "User";
   const organization = user.type === "Organization";
-  const candidates = (repos ?? [])
+  const candidates = (Array.isArray(repoResult.data) ? repoResult.data : [repoResult.data])
     .filter(available)
     .filter((r) =>
       t.repo
-        ? r.full_name.toLowerCase() === t.slug.toLowerCase()
+        ? sameRepo(r.full_name, t.slug)
         : r.full_name.toLowerCase().startsWith(t.login.toLowerCase() + "/"),
     );
   if (t.repo && !candidates.length) return empty();
   // Public push events identify active repositories even without a commits payload.
-  const recent = (events ?? [])
+  const recent = (eventResult?.data ?? [])
     .filter(
       (e) =>
         e.type === "PushEvent" &&
@@ -118,27 +128,29 @@ export async function collect(t: Target) {
           e.repo.name.toLowerCase().startsWith(t.login.toLowerCase() + "/")),
     )
     .map((e) => e.repo.name);
-  const names = [
-    ...new Set([...recent, ...candidates.map((r) => r.full_name)]),
-  ].slice(0, 3);
-  const batches = await Promise.all(
-    names.map(async (repo) => {
+  const names = new Map<string, string>();
+  for (const repo of [...recent, ...candidates.map((r) => r.full_name)]) {
+    if (!names.has(repo.toLowerCase())) names.set(repo.toLowerCase(), repo);
+  }
+  const repositories = [...names.values()];
+  const readCommits = async (repo: string) => {
       // A repo seen in an old public event may have changed visibility.
       // Recheck before using an authenticated commits request outside the public list.
       if (
         (process.env.GITHUB_TOKEN || localGithubEnabled()) &&
-        !candidates.some((r) => r.full_name === repo) &&
-        !available(await details(repo, end))
-      )
-        return [];
-      const commits = await github<Commit[]>(
+        !candidates.some((r) => sameRepo(r.full_name, repo))
+      ) {
+        const { data, status } = await lookup<Repo>("/repos/" + pathFor(repo), end);
+        if (!available(data) || !sameRepo(data.full_name, repo)) return { commits: [], status };
+      }
+      const result = await lookup<Commit[]>(
         "/repos/" +
           pathFor(repo) +
           "/commits?per_page=12" +
           (personal ? "&author=" + encodeURIComponent(t.login) : ""),
         end,
       );
-      return (commits ?? []).flatMap((c) => {
+      const commits = (result.data ?? []).flatMap((c) => {
         if (
           personal &&
           c.author?.login?.toLowerCase() !== t.login.toLowerCase()
@@ -152,14 +164,23 @@ export async function collect(t: Target) {
           { sha: c.sha, message, repo, date: new Date(date).toISOString() },
         ];
       });
-    }),
-  );
-  const unique = new Map(batches.flat().map((c) => [c.sha, c]));
+      return { commits, status: result.status };
+  };
+  const batches = await Promise.all(repositories.slice(0, 3).map(readCommits));
+  if (!batches.some(({ commits }) => commits.length) &&
+      batches.some(({ status }) => !unavailable(status))) {
+    batches.push(...await Promise.all(repositories.slice(3, 6).map(readCommits)));
+  }
+  const unique = new Map(batches.flatMap(({ commits }) => commits).map((c) => [c.sha, c]));
   const sample = [...unique.values()]
     .sort((a, b) => b.date.localeCompare(a.date))
     .slice(0, 12)
     .map(({ message, date, repo }) => ({ message, date, repo }));
-  if (!sample.length && preset(t.slug)) return empty();
+  if (!sample.length && (
+    preset(t.slug) || unavailable(repoResult.status) ||
+    (eventResult && unavailable(eventResult.status)) ||
+    batches.some(({ status }) => unavailable(status))
+  )) return empty();
   return {
     ...statsFor(t.slug, sample),
     name: user.name ?? null,
@@ -181,7 +202,8 @@ export async function pulls(t: Target): Promise<Row[]> {
   const end = Date.now() + 3600;
   let scope = "repo:" + t.slug;
   if (t.repo) {
-    if (!available(await details(t.slug, end))) return [];
+    const repo = await details(t.slug, end);
+    if (!available(repo) || !sameRepo(repo.full_name, t.slug)) return [];
   } else {
     const user = await profile(t, end);
     if (!user) return [];
