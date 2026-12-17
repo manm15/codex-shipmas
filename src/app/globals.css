@@ -652,7 +652,7 @@ button:disabled {
 .book-gift { margin-bottom: 14px; font-size: .9rem; }
 @media (max-width: 800px) {
   .site-shell .result-focus {
-    margin: calc(max(0px, 100dvh - 530px) * .4) 0 128px 5vw;
+    margin: 14px 0 128px 5vw;
     width: 90vw;
   }
   .result-focus .audit-card h1 { font-size: clamp(27px, 7vw, 38px); }
