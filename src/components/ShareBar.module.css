@@ -1,0 +1,101 @@
+.shareBar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 1rem 1.25rem;
+  padding: 1.15rem;
+  border: 1px solid #c7b8a6;
+  border-radius: 0.625rem;
+  background: #faf5ed;
+  color: #292018;
+}
+
+.main {
+  flex: 1 1 20rem;
+  min-width: 0;
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.6rem;
+}
+
+.actions button {
+  min-height: 44px;
+  padding: 0.65rem 0.9rem;
+  border: 1px solid #165b33;
+  border-radius: 0.35rem;
+  font: inherit;
+  font-size: 0.875rem;
+  font-weight: 650;
+  cursor: pointer;
+}
+
+.actions button:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+
+.download {
+  background: #165b33;
+  color: #fffaf3;
+}
+
+.download:hover:not(:disabled) {
+  background: #11472a;
+}
+
+.copy {
+  background: transparent;
+  color: #165b33;
+}
+
+.copy:hover:not(:disabled) {
+  background: #e7eee7;
+}
+
+.notice {
+  margin: 0.55rem 0 0;
+  color: #604f40;
+  font-size: 0.85rem;
+}
+
+.notice:empty {
+  margin: 0;
+}
+
+.manualLink {
+  width: 100%;
+  margin-top: 0.65rem;
+  padding: 0.55rem;
+  border: 1px solid #c7b8a6;
+  border-radius: 0.35rem;
+  background: #fffaf3;
+  color: #292018;
+  font: inherit;
+  font-size: 1rem;
+}
+
+.scan {
+  display: grid;
+  justify-items: center;
+  gap: 0.35rem;
+  color: #604f40;
+  font: 0.72rem monospace;
+  text-align: center;
+  text-decoration: none;
+}
+
+.qr {
+  display: block;
+  border: 1px solid #c7b8a6;
+  border-radius: 0.25rem;
+  background: #fff;
+}
+
+.shareBar :is(button, a, input):focus-visible {
+  outline: 2px solid #a71731;
+  outline-offset: 2px;
+}
