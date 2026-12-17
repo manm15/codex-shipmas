@@ -5,6 +5,7 @@ const config = {
   outputFileTracingRoot: import.meta.dirname,
   allowedDevOrigins: previewHost ? [previewHost] : undefined,
   poweredByHeader: false,
+  env: { NEXT_PUBLIC_SHIPMAS_SITES_BROWSER: "0" },
 };
 
 export default config;

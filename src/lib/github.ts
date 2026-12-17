@@ -46,28 +46,35 @@ const subject = (s: string) =>
     .slice(0, 220);
 // Share concurrent lookups (audit and pulls both need profile type). Never cache failures.
 type Lookup<T> = { data: T | null; status: number };
+type PublicBrowser = { signal: AbortSignal };
 const cache = new Map<
   string,
   { until: number; result: Promise<Lookup<unknown>> }
 >();
-async function lookup<T>(path: string, deadline: number): Promise<Lookup<T>> {
+async function lookup<T>(
+  path: string,
+  deadline: number,
+  browser?: PublicBrowser,
+): Promise<Lookup<T>> {
   const left = deadline - Date.now();
-  if (left <= 0) return { data: null, status: 0 };
-  const token = process.env.GITHUB_TOKEN;
-  const local = localGithubEnabled();
+  if (left <= 0 || browser?.signal.aborted) return { data: null, status: 0 };
+  const token = browser ? undefined : process.env.GITHUB_TOKEN;
+  const local = !browser && localGithubEnabled();
   const key = (local ? "local" : token ? "authenticated" : "public") + path;
   const old = cache.get(key);
   if (old && old.until > Date.now()) return old.result as Promise<Lookup<T>>;
   const timeout = Math.min(2600, left);
+  const limit = AbortSignal.timeout(timeout);
   const result = local
     ? localGithub(path, timeout).then((data) => ({ data, status: data ? 200 : 0 }))
     : fetch(api + path, {
         redirect: "error",
         cache: "no-store",
-        signal: AbortSignal.timeout(timeout),
+        signal: browser ? AbortSignal.any([browser.signal, limit]) : limit,
+        ...(browser ? { credentials: "omit" as const } : {}),
         headers: {
           Accept: "application/vnd.github+json",
-          "User-Agent": "Shipmas-North-Pole",
+          ...(browser ? {} : { "User-Agent": "Shipmas-North-Pole" }),
           ...(token ? { Authorization: "Bearer " + token } : {}),
         },
       })
@@ -76,18 +83,24 @@ async function lookup<T>(path: string, deadline: number): Promise<Lookup<T>> {
           status: r.status,
         }))
         .catch(() => ({ data: null, status: 0 }));
-  if (cache.size >= 128) cache.delete(cache.keys().next().value!);
-  cache.set(key, { until: Date.now() + 60000, result });
+  if (!browser) {
+    if (cache.size >= 128) cache.delete(cache.keys().next().value!);
+    cache.set(key, { until: Date.now() + 60000, result });
+  }
   const response = await result;
+  if (browser && response.data && !browser.signal.aborted) {
+    if (cache.size >= 128) cache.delete(cache.keys().next().value!);
+    cache.set(key, { until: Date.now() + 60000, result });
+  }
   if (!response.data && cache.get(key)?.result === result) cache.delete(key);
   return response as Lookup<T>;
 }
-const github = async <T>(path: string, deadline: number) =>
-  (await lookup<T>(path, deadline)).data;
-const profile = (target: Target, end: number) =>
-  github<Profile>("/users/" + encodeURIComponent(target.login), end);
-const details = (slug: string, end: number) =>
-  github<Repo>("/repos/" + pathFor(slug), end);
+const github = async <T>(path: string, deadline: number, browser?: PublicBrowser) =>
+  (await lookup<T>(path, deadline, browser)).data;
+const profile = (target: Target, end: number, browser?: PublicBrowser) =>
+  github<Profile>("/users/" + encodeURIComponent(target.login), end, browser);
+const details = (slug: string, end: number, browser?: PublicBrowser) =>
+  github<Repo>("/repos/" + pathFor(slug), end, browser);
 const available = (r: Repo | null): r is Repo =>
   !!r &&
   r.private === false &&
@@ -98,20 +111,21 @@ const rateLimited = (status: number) => status === 403 || status === 429;
 const unavailable = (status: number) =>
   status === 0 || status === 401 || rateLimited(status) || status >= 500;
 
-export async function collect(t: Target) {
+export async function collect(t: Target, browser?: PublicBrowser) {
   const empty = () => preset(t.slug) ?? statsFor(t.slug, [], true);
   if (isFixture(t.slug)) return empty();
   const end = Date.now() + 4900;
   const base = "/users/" + encodeURIComponent(t.login);
   const [user, repoResult, eventResult] = await Promise.all([
-    profile(t, end),
+    profile(t, end, browser),
     t.repo
-      ? lookup<Repo>("/repos/" + pathFor(t.slug), end)
+      ? lookup<Repo>("/repos/" + pathFor(t.slug), end, browser)
       : lookup<Repo[]>(
           base + "/repos?type=owner&sort=pushed&per_page=10",
           end,
+          browser,
         ),
-    t.repo ? null : lookup<Event[]>(base + "/events/public?per_page=50", end),
+    t.repo ? null : lookup<Event[]>(base + "/events/public?per_page=50", end, browser),
   ]);
   if (!user) return empty();
   const personal = !t.repo && user.type === "User";
@@ -147,7 +161,7 @@ export async function collect(t: Target) {
     // A repo seen in an old public event may have changed visibility.
     // Recheck before using an authenticated commits request outside the public list.
     if (
-      (process.env.GITHUB_TOKEN || localGithubEnabled()) &&
+      !browser && (process.env.GITHUB_TOKEN || localGithubEnabled()) &&
       !candidates.some((r) => sameRepo(r.full_name, repo))
     ) {
       const { data, status } = await lookup<Repo>(
@@ -163,6 +177,7 @@ export async function collect(t: Target) {
         "/commits?per_page=12" +
         (personal ? "&author=" + encodeURIComponent(t.login) : ""),
       end,
+      browser,
     );
     const commits = (result.data ?? []).flatMap((c) => {
       if (personal && c.author?.login?.toLowerCase() !== t.login.toLowerCase())
@@ -212,15 +227,15 @@ export async function collect(t: Target) {
   };
 }
 
-export async function pulls(t: Target): Promise<Row[]> {
+export async function pulls(t: Target, browser?: PublicBrowser): Promise<Row[]> {
   if (isFixture(t.slug)) return [];
   const end = Date.now() + 3600;
   let scope = "repo:" + t.slug;
   if (t.repo) {
-    const repo = await details(t.slug, end);
+    const repo = await details(t.slug, end, browser);
     if (!available(repo) || !sameRepo(repo.full_name, t.slug)) return [];
   } else {
-    const user = await profile(t, end);
+    const user = await profile(t, end, browser);
     if (!user) return [];
     scope = (user.type === "Organization" ? "org:" : "author:") + t.login;
   }
@@ -229,6 +244,7 @@ export async function pulls(t: Target): Promise<Row[]> {
       encodeURIComponent("is:pr is:public " + scope) +
       "&sort=created&order=desc&per_page=5",
     end,
+    browser,
   );
   return (result?.items ?? []).flatMap((item) => {
     const repo = item.repository_url.replace(

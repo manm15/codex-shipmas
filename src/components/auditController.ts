@@ -6,7 +6,7 @@ import type { AuditResponse } from "@/lib/types";
 import { SantaAudio } from "@/lib/santaAudio";
 import { preset } from "@/data/presets";
 import { fallback } from "@/lib/fallback";
-import { parseTarget } from "@/lib/target";
+import { isFixture, parseTarget } from "@/lib/target";
 import { makeSheet } from "@/lib/sheet";
 
 type Beat = Frame["beat"];
@@ -116,11 +116,12 @@ export function useAuditController({ initialTarget, apiKey, muted }: {
   }, []);
 
   const run = useCallback(async (input: string, gesture: boolean) => {
-    const next = parseTarget(input)?.slug;
-    if (!next) {
+    const requested = parseTarget(input);
+    if (!requested) {
       setError("Use a GitHub username, owner/repo, or GitHub profile URL.");
       return;
     }
+    const next = requested.slug;
     if (gesture) unlock();
     active.current?.abort();
     const request = new AbortController();
@@ -136,7 +137,7 @@ export function useAuditController({ initialTarget, apiKey, muted }: {
     const key = options.current.apiKey;
     const body = JSON.stringify({ username: next });
     const headers = { "Content-Type": "application/json" };
-    let audit: AuditResponse;
+    let audit: AuditResponse | undefined;
     let rows: Row[] = [];
     try {
       const pulls = fetch("/api/pulls", {
@@ -164,14 +165,36 @@ export function useAuditController({ initialTarget, apiKey, muted }: {
     } catch {
       if (request.signal.aborted) return;
       const cached = preset(next);
-      if (!cached) {
-        setError("Santa couldn’t reach GitHub. Try a demo preset or try again.");
-        begin("idle");
-        return;
+      audit = cached ? fallback(cached) : undefined;
+    }
+    if (
+      process.env.NEXT_PUBLIC_SHIPMAS_SITES_BROWSER === "1" &&
+      audit?.stats.dataSource !== "github_live" &&
+      !request.signal.aborted &&
+      !isFixture(next)
+    ) {
+      try {
+        const github = await import("@/lib/github");
+        const browser = { signal: request.signal };
+        const stats = await github.collect(requested, browser);
+        if (stats.dataSource === "github_live") {
+          audit = fallback(stats);
+          rows = stats.commitsAnalysed
+            ? await github.pulls(requested, {
+                signal: AbortSignal.any([request.signal, AbortSignal.timeout(1500)]),
+              }).catch(() => [])
+            : [];
+        }
+      } catch {
+        // Keep any cached audit when the direct public API is unavailable too.
       }
-      audit = fallback(cached);
     }
     if (request.signal.aborted) return;
+    if (!audit) {
+      setError("Santa couldn’t reach GitHub. Try a demo preset or try again.");
+      begin("idle");
+      return;
+    }
     await opening;
     if (request.signal.aborted) return;
     const nextSheet = makeSheet(audit, rows);
