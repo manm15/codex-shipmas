@@ -16,6 +16,7 @@ export async function requestSpeech(
   text: string,
   apiKey: string | undefined,
   signal: AbortSignal,
+  cue: "laugh" | "verdict" | "reading" | "carol" | "preview" = "reading",
 ): Promise<AudioBuffer | null> {
   try {
     const response = await fetch("/api/tts", {
@@ -24,6 +25,7 @@ export async function requestSpeech(
       redirect: "error",
       headers: {
         "Content-Type": "application/json",
+        "x-santa-cue": cue,
         ...(apiKey ? { "x-openai-api-key": apiKey } : {}),
       },
       body: JSON.stringify({ text }),
@@ -78,7 +80,7 @@ export class SantaVoice {
       /^en/i.test(lang) && /\b(daniel|david|george|james|alex|fred|guy)\b/i.test(name));
     if (voice) utterance.voice = voice;
     utterance.lang = voice?.lang ?? "en-GB";
-    utterance.pitch = 0.72;
+    utterance.pitch = 0.93;
     utterance.rate = 0.94;
     utterance.onstart = () => {
       if (utterance !== this.utterance) return;
@@ -203,14 +205,14 @@ export class SantaAudio {
     this.stop();
     this.verdictText = verdictText;
     if (!this.muted && readingText) this.readEvidence(readingText, apiKey);
-    if (!this.context) return;
+    if (!this.context || this.muted) return;
 
     const request = new AbortController();
     this.request = request;
-    void requestSpeech(this.context, "Ho!", apiKey, request.signal).then((clip) => {
+    void requestSpeech(this.context, "Ho, ho, ho!", apiKey, request.signal, "laugh").then((clip) => {
       if (!request.signal.aborted) this.laughClip = clip;
     });
-    void requestSpeech(this.context, verdictText, apiKey, request.signal).then((clip) => {
+    void requestSpeech(this.context, verdictText, apiKey, request.signal, "verdict").then((clip) => {
       if (!request.signal.aborted) this.verdictClip = clip;
     });
   }
@@ -230,7 +232,7 @@ export class SantaAudio {
       this.voice.play(text, clip, context, this.master ?? undefined);
     };
     // Leave most of the reading beat available to speak the subject.
-    this.readingTimer = window.setTimeout(() => speak(null), 1900);
+    this.readingTimer = window.setTimeout(() => speak(null), 2600);
     void requestSpeech(context, text, apiKey, request.signal).then(speak);
   }
 
@@ -246,6 +248,10 @@ export class SantaAudio {
   laugh() {
     this.cancelReadingRequest();
     if (this.muted) return;
+    if (this.laughClip) {
+      this.voice.play("Ho, ho, ho!", this.laughClip, this.context, this.master ?? undefined);
+      return;
+    }
     const pulse = () => {
       if (!this.muted) {
         this.voice.play("Ho!", this.laughClip, this.context, this.master ?? undefined);

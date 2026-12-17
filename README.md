@@ -17,7 +17,7 @@ Enter any public GitHub username (or `owner/repo`). In seconds, Santa audits the
 ## Stack
 
 - **Framework:** Next.js 15 (App Router) + TypeScript + Tailwind CSS
-- **AI:** OpenAI API (`gpt-4o-mini` for fast structured roast + carol JSON; `tts-1` for Santa voice audio, with Web Speech API fallback)
+- **AI:** OpenAI API (`gpt-4o-mini` for fast structured roast + carol JSON; `gpt-4o-mini-tts` for Santa voice audio, with Web Speech API fallback)
 - **Audio:** Zero-dependency Web Audio API *Jingle Bells* sleigh-bell chiptune synth (`src/lib/jingleSynth.ts`)
 - **Visuals:** HTML5 Canvas snow / coal particle system + warm editorial Christmas palette (`#f6f2eb` paper, `#c8102e` Santa red, `#165b33` pine green, `#111111` ink)
 - **Deploy:** Vercel / Sites (zero database, zero auth)
@@ -113,7 +113,7 @@ export interface AuditResponse {
 - **`POST /api/tts`**
   - Body: `{ text: string }`
   - Optional header: `x-openai-api-key`
-  - Returns: `audio/mpeg` from OpenAI `tts-1` (voice `onyx`), or `{ fallback: true }` when no key is available so the client smoothly uses Web Speech API.
+  - Returns: `audio/mpeg` from OpenAI `gpt-4o-mini-tts` (voice `cedar`), or `{ fallback: true }` when no key is available so the client smoothly uses Web Speech API.
 - **`GET /api/health`**
   - Returns `{ ok: true, hasServerOpenAiKey: boolean, hasGithubToken: boolean }`
 

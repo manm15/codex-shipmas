@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import type { Row } from "@/lib/santaFallback";
 import type { AuditResponse } from "@/lib/types";
+import VoicePreview from "./VoicePreview";
 import CarolPlayer from "./CarolPlayer";
 import SantaStage from "./SantaStage";
 import ShareBar from "./ShareBar";
@@ -75,11 +76,12 @@ function ApiKeyDialog({ sessionKey, serverKey, onSave, onClose }: {
       <button type="button" className="close-key" onClick={onClose} aria-label="Close API key settings">×</button>
       <span className="eyebrow">Voice &amp; writing</span>
       <h2 id="key-title">Santa’s API key</h2>
-      <p>The audit works without a key. Add an OpenAI API key to enable personalized AI writing and Santa’s generated voice for this browser session.</p>
+      <p>Preview Santa’s AI voice before saving. Preview, narration and writing use your OpenAI API balance. Saving keeps your key in this browser tab for the session.</p>
       <p className="key-mode"><span className={serverKey || sessionKey ? "status-dot active" : "status-dot"} />{sessionKey ? "Session key active" : serverKey ? "Server key active" : "Fallback mode"}</p>
       <form onSubmit={save}>
         <label htmlFor="session-key">OpenAI API key</label>
         <input id="session-key" type="password" value={draft} onChange={(event) => setDraft(event.target.value)} placeholder="sk-…" autoComplete="off" spellCheck={false} />
+        <VoicePreview apiKey={draft.trim()} enabled={!!draft.trim() || serverKey} />
         <div className="dialog-actions">
           <button className="primary-button" type="submit" disabled={!draft.trim()}>Save for this session</button>
           <button className="quiet-button" type="button" disabled={!sessionKey && !draft} onClick={() => { setDraft(""); onSave(""); }}>Clear key</button>
@@ -283,7 +285,7 @@ export default function AuditExperience({ initialTarget }: { initialTarget?: str
           </form>
           {error && <p className="mail-error" role="alert">{error}</p>}
           <div className="examples">
-            <span>Try</span>
+            <span>AI voice · Try</span>
             {presets.map(preset => (
               <button type="button" key={preset} onClick={() => { setInput(preset); void submit(preset); }}>
                 {preset === "chaos-elf" ? "chaos-elf · demo" : preset}

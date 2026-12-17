@@ -463,3 +463,39 @@ test("an unrelated repository returned after a rename cannot be attributed to th
   assert.equal(result.stats.commitsAnalysed, 0);
   assert.equal(commits, 0);
 });
+
+test("Santa uses expressive speech with server-controlled delivery for each scene", async () => {
+  const calls: {
+    model: string;
+    voice: string;
+    instructions: string;
+    input: string;
+  }[] = [];
+  global.fetch = async (_, init) => {
+    calls.push(JSON.parse(String(init?.body)));
+    return new Response("sound", { headers: { "content-type": "audio/mpeg" } });
+  };
+  for (const cue of [
+    "preview",
+    "reading",
+    "laugh",
+    "verdict",
+    "carol",
+    "custom",
+  ]) {
+    const request = req("builder", "mock");
+    request.headers.set("x-santa-cue", cue);
+    const response = await speak(request);
+    assert.equal(response.headers.get("cache-control"), "no-store");
+  }
+  assert.ok(
+    calls.every(
+      (c) =>
+        c.model === "gpt-4o-mini-tts" &&
+        c.voice === (process.env.OPENAI_TTS_VOICE || "cedar") &&
+        c.input === "Ho!",
+    ),
+  );
+  assert.equal(new Set(calls.map((c) => c.instructions)).size, 5);
+  assert.equal(calls[5].instructions, calls[1].instructions);
+});

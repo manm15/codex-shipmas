@@ -94,7 +94,7 @@ export default function CarolPlayer({
     onPlayingChangeRef.current?.(false);
   }
 
-  function play() {
+  async function play() {
     if (playback.current || carol.lines.length === 0) return;
     context.current ??= openAudioContext();
     const audio = context.current;
@@ -126,15 +126,22 @@ export default function CarolPlayer({
     if (audio && music) {
       music.gain.value = mutedRef.current ? 0 : 1;
       music.connect(audio.destination);
-      run.stopJingle = playJingle(audio, music, 0.46);
-      lyrics.forEach((line, index) => {
-        void requestSpeech(audio, line, apiKey, run.request.signal).then((buffer) => {
-          if (!run.request.signal.aborted) buffers[index] = buffer;
+      if (!mutedRef.current) {
+        const pending = lyrics.map(async (line, index) => {
+          const clip = await requestSpeech(audio, line, apiKey, run.request.signal, "carol");
+          if (!run.request.signal.aborted) buffers[index] = clip;
         });
-      });
+        await Promise.race([Promise.all(pending), new Promise<void>(resolve => {
+          const timer = window.setTimeout(resolve, 4000);
+          run.timers.push(timer);
+          run.request.signal.addEventListener("abort", () => resolve(), { once: true });
+        })]);
+        if (playback.current !== run) return;
+      }
+      run.stopJingle = playJingle(audio, music, 0.12);
     }
 
-    const prelude = 460;
+    const prelude = 120;
     const lineLength = JINGLE_LINE_SECONDS * 1000;
 
     lyrics.forEach((line, index) => {
@@ -155,7 +162,7 @@ export default function CarolPlayer({
       <div className={styles.heading}>
         <span className={styles.tune} aria-hidden="true">♫</span>
         <div>
-          <span className={styles.eyebrow}>Santa’s Carol</span>
+          <span className={styles.eyebrow}>Santa’s Carol · AI voice</span>
           <h3 id={id}>{carol.title}</h3>
         </div>
       </div>

@@ -20,9 +20,10 @@ function isNice(tier: Sheet["tier"]) {
 }
 
 function verdict(sheet: Sheet) {
+  if (sheet.target.length > 12) return isNice(sheet.tier) ? "Nice! Hop in. This one’s for you!" : "Naughty! No presents this year!";
   return isNice(sheet.tier)
     ? `${sheet.target} is on the nice list! Hop in. This one’s for you!`
-    : `${sheet.target} is on the naughty list! No presents for you this year!`;
+    : `${sheet.target} is naughty! No presents this year!`;
 }
 
 export function useAuditController({ initialTarget, apiKey, muted }: {
