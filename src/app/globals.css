@@ -683,7 +683,7 @@ button:disabled {
   text-shadow: 0 1px 4px #fff9;
   pointer-events: none;
 }
-.santa-stage[data-stage="paper"] ~ .mail .walk-hint { display: none; }
+.santa-stage[data-stage="paper"] ~ .walk-hint { display: none; }
 .unwrap-gift, .gift-reveal {
   position: fixed;
   right: min(7vw, 130px);

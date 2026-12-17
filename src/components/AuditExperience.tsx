@@ -340,9 +340,9 @@ export default function AuditExperience({ initialTarget }: { initialTarget?: str
               </button>
             ))}
           </div>
-          <p className="walk-hint">W A S D or arrows to walk</p>
         </section>
       )}
+      {beat === "idle" && <p className="walk-hint">W A S D or arrows to walk</p>}
       {complete && nice && (!gift ? (
         <button type="button" className="unwrap-gift" data-open-present onClick={() => void unwrap()}>
           <Icon name="gift" /> Unwrap present
