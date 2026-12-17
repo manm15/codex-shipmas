@@ -177,6 +177,8 @@ export class SantaAudio {
     }
   });
   private request: AbortController | null = null;
+  private readingRequest: AbortController | null = null;
+  private readingTimer: number | null = null;
   private laughClip: AudioBuffer | null = null;
   private verdictClip: AudioBuffer | null = null;
   private verdictText = "";
@@ -197,9 +199,10 @@ export class SantaAudio {
     if (this.context.state === "suspended") void this.context.resume().catch(() => {});
   }
 
-  prepareFilm(verdictText: string, apiKey?: string) {
+  prepareFilm(verdictText: string, apiKey?: string, readingText?: string) {
     this.stop();
     this.verdictText = verdictText;
+    if (!this.muted && readingText) this.readEvidence(readingText, apiKey);
     if (!this.context) return;
 
     const request = new AbortController();
@@ -212,7 +215,36 @@ export class SantaAudio {
     });
   }
 
+  private readEvidence(text: string, apiKey?: string) {
+    const context = this.context;
+    if (!context) {
+      this.voice.play(text, null, null);
+      return;
+    }
+
+    const request = new AbortController();
+    this.readingRequest = request;
+    const speak = (clip: AudioBuffer | null) => {
+      if (this.readingRequest !== request) return;
+      this.cancelReadingRequest();
+      this.voice.play(text, clip, context, this.master ?? undefined);
+    };
+    // Leave most of the reading beat available to speak the subject.
+    this.readingTimer = window.setTimeout(() => speak(null), 1900);
+    void requestSpeech(context, text, apiKey, request.signal).then(speak);
+  }
+
+  private cancelReadingRequest() {
+    this.readingRequest?.abort();
+    this.readingRequest = null;
+    if (this.readingTimer !== null) {
+      window.clearTimeout(this.readingTimer);
+      this.readingTimer = null;
+    }
+  }
+
   laugh() {
+    this.cancelReadingRequest();
     if (this.muted) return;
     const pulse = () => {
       if (!this.muted) {
@@ -226,6 +258,7 @@ export class SantaAudio {
   }
 
   verdict() {
+    this.cancelReadingRequest();
     this.clearLaugh();
     if (!this.muted && this.verdictText) {
       this.voice.play(this.verdictText, this.verdictClip, this.context, this.master ?? undefined);
@@ -283,6 +316,7 @@ export class SantaAudio {
       this.master.gain.setTargetAtTime(muted ? 0 : 1, this.context.currentTime, 0.02);
     }
     if (muted) {
+      this.cancelReadingRequest();
       this.voice.stop();
       this.clearLaugh();
     }
@@ -294,6 +328,7 @@ export class SantaAudio {
   }
 
   stop() {
+    this.cancelReadingRequest();
     this.request?.abort();
     this.request = null;
     this.laughClip = null;

@@ -6,6 +6,7 @@ import type { AuditResponse } from "@/lib/types";
 import CarolPlayer from "./CarolPlayer";
 import SantaStage from "./SantaStage";
 import ShareBar from "./ShareBar";
+import { parseTarget } from "@/lib/target";
 import { useAuditController } from "./auditController";
 
 const keyStorage = "shipmas.openai-key";
@@ -204,8 +205,23 @@ export default function AuditExperience({ initialTarget }: { initialTarget?: str
     setInput("");
     setCarolPlaying(false);
     reset();
+    window.scrollTo(0,0);
     window.requestAnimationFrame(() => inputRef.current?.focus());
   }
+
+  useEffect(() => {
+    function paste(event: ClipboardEvent) {
+      if (keyOpen || beat !== "idle" || event.target instanceof HTMLInputElement) return;
+      const value = event.clipboardData?.getData("text").trim();
+      if (value && parseTarget(value)) {
+        event.preventDefault();
+        setInput(value);
+        void submit(value);
+      }
+    }
+    window.addEventListener("paste", paste);
+    return () => window.removeEventListener("paste", paste);
+  }, [keyOpen, beat, submit]);
 
   function toggleMuted() {
     setMuted((current) => !current);
@@ -213,80 +229,56 @@ export default function AuditExperience({ initialTarget }: { initialTarget?: str
 
   return (
     <main className={`site-shell ${complete ? "has-result" : ""} ${film ? "film-playing" : ""}`}>
-      <header className="site-header">
-        <a className="wordmark" href="/" aria-label="North Pole Git Bureau home">
-          <span className="wordmark-icon"><Icon name="star" /></span>
-          <span>North Pole <strong>Git Bureau</strong></span>
-        </a>
-        <span className="header-event">CODEX SHIPMAS · LONDON</span>
-        <button type="button" className="key-button" onClick={() => setKeyOpen(true)}>
-          <Icon name="key" /><span>OpenAI key</span><span className={apiKey || serverKey ? "status-dot active" : "status-dot"} />
-        </button>
+      <SantaStage sheet={hasEvidence ? sheet : null} frame={frame} advanceFrame={advanceFrame} />
+      <header className="pole-header">
+        <a className="pole-home" href="/"><Icon name="star" /> North Pole Post</a>
+        <div className="pole-tools">
+          <button type="button" onClick={toggleMuted} aria-pressed={muted} aria-label={muted ? "Sound off" : "Sound on"}><Icon name={muted ? "muted" : "sound"} /></button>
+          <button type="button" className="pole-key" aria-label="OpenAI key" onClick={() => setKeyOpen(true)}>
+            <Icon name="key" />{(apiKey || serverKey) && <span className="status-dot active" />}
+          </button>
+        </div>
       </header>
-
-      <div className="experience">
-        <section className={`content-panel ${film ? "film-contents" : ""}`} aria-label="GitHub audit">
-          {complete ? (
-            <div ref={resultRef} tabIndex={-1} className="result-focus">
-              <AuditCard audit={result} target={target || result.stats.username} onReplay={() => { setCarolPlaying(false); replay(); }} onReset={newAudit} />
-            </div>
-          ) : waiting ? (
-            <div className="audit-loading" role="status" aria-live="polite">
-              <span className="eyebrow"><Icon name="star" /> The audit is underway</span>
-              <h1>Checking the <em>list.</em></h1>
-              <p>{target}</p>
-              <ol className="checklist">
-                {auditSteps.map((step, index) => (
-                  <li className={index === loadingStep ? "current" : index < loadingStep ? "checked" : ""} key={step}>
-                    <span aria-hidden="true">{index < loadingStep ? "✓" : ""}</span>{step}
-                  </li>
-                ))}
-              </ol>
-            </div>
-          ) : film ? null : (
-            <div className="search-hero">
-              <p className="eyebrow hero-kicker"><span /> Santa’s live GitHub audit</p>
-              <h1><span>Git Naughty</span><span>or <em>Nice?</em></span></h1>
-              <p className="hero-description">Santa’s checking commit messages, late-night pushes and pull requests. Enter a public GitHub handle or repo for a verdict and a personal carol.</p>
-              <form className="search-form" onSubmit={(event) => { event.preventDefault(); void submit(input); }}>
-                <label htmlFor="audit-target">GitHub handle or repository</label>
-                <div className="input-wrap">
-                  <Icon name="github" />
-                  <input ref={inputRef} id="audit-target" value={input} onChange={(event) => setInput(event.target.value)} placeholder="username or owner/repo" autoCapitalize="none" autoComplete="off" spellCheck={false} aria-describedby={error ? "search-error" : undefined} />
-                </div>
-                {error && <p className="search-error" id="search-error" role="alert">{error}</p>}
-                <button type="submit" className="primary-button check-button">Check the List <Icon name="arrow" /></button>
-              </form>
-              <div className="presets">
-                <span>Try</span>
-                {presets.map((preset) => (
-                  <button type="button" key={preset} onClick={() => { setInput(preset); void submit(preset); }}>
-                    {preset === "chaos-elf" ? "chaos-elf · demo" : preset}
-                  </button>
-                ))}
-              </div>
-            </div>
-          )}
+      {complete ? (
+        <div ref={resultRef} tabIndex={-1} className="result-focus">
+          <AuditCard audit={result} target={target || result.stats.username} onReplay={() => { setCarolPlaying(false); replay(); window.scrollTo(0,0); }} onReset={newAudit} />
+          {hasEvidence && <a className="more-link" href="#details">Hear your carol &amp; see the evidence ↓</a>}
+        </div>
+      ) : waiting || film ? (
+        <section className="cinema" aria-label="Santa’s workshop">
+          <p role="status" aria-live="polite">{waiting ? auditSteps[loadingStep] : caption}</p>
+          {film && <button type="button" onClick={skip}>Skip film <Icon name="arrow" /></button>}
         </section>
-
-        <section className="workshop" aria-label="Santa’s workshop">
-          <div className="stage-viewport">
-            <SantaStage sheet={hasEvidence ? sheet : null} frame={frame} advanceFrame={advanceFrame} />
-            {film && sheet && sheet.rows.length > 0 && <EvidenceLog rows={sheet.rows} inFilm />}
-            {caption && <div className="stage-caption" role="status" aria-live="polite">{caption}</div>}
-          </div>
-          <div className="workshop-bar">
-            <span><span className="workshop-star"><Icon name="star" /></span> Santa’s workshop</span>
-            <div className="stage-actions">
-              <button type="button" onClick={toggleMuted} aria-pressed={muted}><Icon name={muted ? "muted" : "sound"} /><span>{muted ? "Sound off" : "Sound on"}</span></button>
-              {film && <button type="button" onClick={skip}>Skip film <Icon name="arrow" /></button>}
-            </div>
+      ) : (
+        <section className="mail" aria-label="GitHub audit">
+          <h1>Git Naughty or Nice?</h1>
+          <form className="search-form" onSubmit={event => { event.preventDefault(); void submit(input); }}>
+            <label htmlFor="audit-target" className="sr-only">GitHub handle or repository</label>
+            <Icon name="github" />
+            <input id="audit-target" ref={inputRef} value={input} onChange={event => setInput(event.target.value)}
+              onPaste={event => {
+                const value = event.clipboardData.getData("text").trim();
+                if (parseTarget(value)) {
+                  event.preventDefault();
+                  setInput(value);
+                  void submit(value);
+                }
+              }} placeholder="Paste a GitHub username or repo" autoCapitalize="none" autoComplete="off" spellCheck={false} />
+            <button type="submit" className="check-button" aria-label="Check the List"><span>Check the List</span><Icon name="arrow" /></button>
+          </form>
+          {error && <p className="mail-error" role="alert">{error}</p>}
+          <div className="examples">
+            <span>Try</span>
+            {presets.map(preset => (
+              <button type="button" key={preset} onClick={() => { setInput(preset); void submit(preset); }}>
+                {preset === "chaos-elf" ? "chaos-elf · demo" : preset}
+              </button>
+            ))}
           </div>
         </section>
-      </div>
-
+      )}
       {complete && hasEvidence && (
-        <section className="result-details" aria-label="Audit details">
+        <section id="details" className="result-details" aria-label="Audit details">
           <div className="result-receipts">
             <div className="section-heading"><span className="eyebrow">Evidence</span><h2>Santa’s receipts</h2></div>
             <ul className="receipts-list">
@@ -309,7 +301,6 @@ export default function AuditExperience({ initialTarget }: { initialTarget?: str
           {Array.from({ length: 26 }, (_, index) => <i key={index} style={{ left: `${(index * 37 + 11) % 100}%`, animationDelay: `${(index % 11) * 0.21}s`, animationDuration: `${2.2 + (index % 6) * 0.25}s` }} />)}
         </div>
       )}
-      <footer className="site-footer"><span><Icon name="star" /> North Pole Git Bureau</span><span>Powered by public GitHub activity</span></footer>
       {keyOpen && <ApiKeyDialog sessionKey={apiKey ?? ""} serverKey={serverKey} onSave={saveKey} onClose={() => setKeyOpen(false)} />}
     </main>
   );

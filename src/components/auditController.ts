@@ -11,7 +11,7 @@ import { makeSheet } from "@/lib/sheet";
 
 type Beat = Frame["beat"];
 const duration: Record<Beat, number> = {
-  idle: 6000, waiting: 2000, read: 4000, laugh: 2000,
+  idle: 6000, waiting: 1400, read: 5200, laugh: 2000,
   naughty: 4000, nice: 6000, result: 6000,
 };
 
@@ -69,11 +69,12 @@ export function useAuditController({ initialTarget, apiKey, muted }: {
     frame.current.t = 0;
     setBeat(next);
     if (next === "read" && current) {
-      setCaption(current.demo && current.rows.length === 0
-        ? "Santa is checking the available evidence."
-        : "Reading the list…");
+      const line = current.rows.find(row => row.kind === "commit")?.label ?? "";
+      const excerpt = line.length > 44 ? line.slice(0, 43).replace(/\s+\S*$/, "") + "…" : line;
+      const reading = excerpt ? `“${excerpt}”` : "Let’s see what we have here.";
+      setCaption(reading);
       if (announce) {
-        audio.current?.prepareFilm(verdict(current), options.current.apiKey);
+        audio.current?.prepareFilm(verdict(current), options.current.apiKey, reading);
         audio.current?.effect("paper");
       }
     } else if (next === "laugh") {
@@ -99,6 +100,7 @@ export function useAuditController({ initialTarget, apiKey, muted }: {
     const loop = current === "idle" || current === "waiting" || current === "result";
     state.seconds = (now - origin.current) / 1000;
     state.t = loop ? (elapsed % duration[current]) / duration[current] : Math.min(1, elapsed / duration[current]);
+    if (current === "waiting") state.t = Math.min(1, elapsed / duration.waiting);
     state.talking = audio.current?.talking() ?? 0;
     if (loop || state.t < 1) return;
     if (current === "read") begin("laugh", now);
@@ -129,6 +131,7 @@ export function useAuditController({ initialTarget, apiKey, muted }: {
     setTarget(next);
     setError(null);
     begin("waiting");
+    const opening = new Promise<void>(resolve => window.setTimeout(resolve, duration.waiting));
     const key = options.current.apiKey;
     const body = JSON.stringify({ username: next });
     const headers = { "Content-Type": "application/json" };
@@ -167,6 +170,8 @@ export function useAuditController({ initialTarget, apiKey, muted }: {
       }
       audit = fallback(cached);
     }
+    if (request.signal.aborted) return;
+    await opening;
     if (request.signal.aborted) return;
     const nextSheet = makeSheet(audit, rows);
     film.current = nextSheet;

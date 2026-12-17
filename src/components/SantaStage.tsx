@@ -53,7 +53,7 @@ export default function SantaStage({ sheet, frame, advanceFrame }: Props) {
         stage = mountSanta(host);
         host.dataset.stage = mountSanta === mountPaper ? "paper" : "three";
       })
-      .catch(usePaper);
+      .catch(error => { console.warn("3D initialization failed", error); usePaper(); });
 
     function tick(now: number) {
       if (stopped) return;
@@ -70,6 +70,7 @@ export default function SantaStage({ sheet, frame, advanceFrame }: Props) {
         stage.render(current.frame.current);
       } catch (error) {
         if (host.dataset.stage === "paper") throw error;
+        console.warn("Stage render failed", error);
         usePaper();
       }
     }
