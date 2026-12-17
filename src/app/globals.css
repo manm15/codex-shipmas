@@ -179,6 +179,10 @@ button:disabled {
   width: 100%;
 }
 
+.result-focus:focus {
+  outline: none;
+}
+
 .hero-kicker,
 .audit-loading .eyebrow {
   display: flex;
@@ -198,7 +202,7 @@ button:disabled {
 .audit-loading h1 {
   margin: 0;
   font: 600 clamp(54px, 6.4vw, 110px)/.91 var(--font-display);
-  letter-spacing: -.071em;
+  letter-spacing: -.059em;
 }
 
 .search-hero h1 > span {
@@ -726,9 +730,9 @@ button:disabled {
 }
 
 .effects {
-  position: absolute;
+  position: fixed;
   inset: 0;
-  z-index: 2;
+  z-index: 5;
   pointer-events: none;
 }
 

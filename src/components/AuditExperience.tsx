@@ -114,17 +114,20 @@ function AuditCard({ audit, target, onReplay, onReset }: {
       {hasEvidence && <span className="verdict-stamp">{stamps[audit.tier]}</span>}
       <h1>{hasEvidence ? audit.headline : "No verdict yet"}</h1>
       <p className="verdict-summary">{audit.verdictSummary}</p>
-      {hasEvidence && <><div className="verdict-meter">
-        <div className="meter-label"><span>Naughty</span><strong>{audit.score}<span> / 100</span></strong><span>Nice</span></div>
-        <div className="meter-track" role="meter" aria-label="Niceness score" aria-valuemin={0} aria-valuemax={100} aria-valuenow={audit.score}>
-          <span style={{ left: `${audit.score}%` }} />
-        </div>
-      </div>
-      <div className="gift-panel">
-        <Icon name="gift" />
-        <div><span className="eyebrow">{nice ? "Santa’s gift" : "Coal prescription"}</span><p>{audit.gift}</p></div>
-      </div>
-      </>}
+      {hasEvidence && (
+        <>
+          <div className="verdict-meter">
+            <div className="meter-label"><span>Naughty</span><strong>{audit.score}<span> / 100</span></strong><span>Nice</span></div>
+            <div className="meter-track" role="meter" aria-label="Niceness score" aria-valuemin={0} aria-valuemax={100} aria-valuenow={audit.score}>
+              <span style={{ left: `${audit.score}%` }} />
+            </div>
+          </div>
+          <div className="gift-panel">
+            <Icon name="gift" />
+            <div><span className="eyebrow">{nice ? "Santa’s gift" : "Coal prescription"}</span><p>{audit.gift}</p></div>
+          </div>
+        </>
+      )}
       <div className="result-actions">
         <button type="button" className="primary-button" onClick={onReset}>Audit another <Icon name="arrow" /></button>
         {hasEvidence && <button type="button" className="quiet-button" onClick={onReplay}>Replay the film</button>}
@@ -270,11 +273,6 @@ export default function AuditExperience({ initialTarget }: { initialTarget?: str
           <div className="stage-viewport">
             <SantaStage sheet={hasEvidence ? sheet : null} frame={frame} advanceFrame={advanceFrame} />
             {film && sheet && sheet.rows.length > 0 && <EvidenceLog rows={sheet.rows} inFilm />}
-            {carolPlaying && (
-              <div key={nice ? "confetti" : "coal"} className={`effects ${nice ? "confetti" : "coal"}`} aria-hidden="true">
-                {Array.from({ length: 26 }, (_, index) => <i key={index} style={{ left: `${(index * 37 + 11) % 100}%`, animationDelay: `${(index % 11) * 0.21}s`, animationDuration: `${2.2 + (index % 6) * 0.25}s` }} />)}
-              </div>
-            )}
             {caption && <div className="stage-caption" role="status" aria-live="polite">{caption}</div>}
           </div>
           <div className="workshop-bar">
@@ -305,6 +303,11 @@ export default function AuditExperience({ initialTarget }: { initialTarget?: str
             <ShareBar audit={result} target={target || result.stats.username} />
           </div>
         </section>
+      )}
+      {carolPlaying && (
+        <div key={nice ? "confetti" : "coal"} className={`effects ${nice ? "confetti" : "coal"}`} aria-hidden="true">
+          {Array.from({ length: 26 }, (_, index) => <i key={index} style={{ left: `${(index * 37 + 11) % 100}%`, animationDelay: `${(index % 11) * 0.21}s`, animationDuration: `${2.2 + (index % 6) * 0.25}s` }} />)}
+        </div>
       )}
       <footer className="site-footer"><span><Icon name="star" /> North Pole Git Bureau</span><span>Powered by public GitHub activity</span></footer>
       {keyOpen && <ApiKeyDialog sessionKey={apiKey ?? ""} serverKey={serverKey} onSave={saveKey} onClose={() => setKeyOpen(false)} />}
