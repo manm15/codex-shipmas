@@ -1,3 +1,4 @@
+import { localGithubEnabled, localGithub } from "./localGithub";
 import { preset, statsFor } from "../data/presets";
 import type { Row } from "./santaFallback";
 import { parseTarget, isFixture, type Target } from "./target";
@@ -49,23 +50,26 @@ async function github<T>(path: string, deadline: number): Promise<T | null> {
   const old = cache.get(path);
   if (old && old.until > Date.now()) return old.data as Promise<T | null>;
   const token = process.env.GITHUB_TOKEN;
-  const data = fetch(api + path, {
-    redirect: "error",
-    cache: "no-store",
-    signal: AbortSignal.timeout(Math.min(2600, left)),
-    headers: {
-      Accept: "application/vnd.github+json",
-      "User-Agent": "Shipmas-North-Pole",
-      ...(token ? { Authorization: "Bearer " + token } : {}),
-    },
-  })
-    .then(async (r) => (r.ok ? await r.json() : null))
-    .catch(() => null);
+  const timeout = Math.min(2600, left);
+  const data = localGithubEnabled()
+    ? localGithub(path, timeout)
+    : fetch(api + path, {
+        redirect: "error",
+        cache: "no-store",
+        signal: AbortSignal.timeout(timeout),
+        headers: {
+          Accept: "application/vnd.github+json",
+          "User-Agent": "Shipmas-North-Pole",
+          ...(token ? { Authorization: "Bearer " + token } : {}),
+        },
+      })
+        .then(async (r) => (r.ok ? await r.json() : null))
+        .catch(() => null);
   if (cache.size >= 128) cache.delete(cache.keys().next().value!);
   cache.set(path, { until: Date.now() + 60000, data });
   const result = await data;
   if (!result && cache.get(path)?.data === data) cache.delete(path);
-  return result;
+  return result as T | null;
 }
 const profile = (target: Target, end: number) =>
   github<Profile>("/users/" + encodeURIComponent(target.login), end);
@@ -95,7 +99,13 @@ export async function collect(t: Target) {
   if (!user) return empty();
   const personal = !t.repo && user.type === "User";
   const organization = user.type === "Organization";
-  const candidates = (repos ?? []).filter(available);
+  const candidates = (repos ?? [])
+    .filter(available)
+    .filter((r) =>
+      t.repo
+        ? r.full_name.toLowerCase() === t.slug.toLowerCase()
+        : r.full_name.toLowerCase().startsWith(t.login.toLowerCase() + "/"),
+    );
   if (t.repo && !candidates.length) return empty();
   // Public push events identify active repositories even without a commits payload.
   const recent = (events ?? [])
@@ -116,7 +126,7 @@ export async function collect(t: Target) {
       // A repo seen in an old public event may have changed visibility.
       // Recheck before using an authenticated commits request outside the public list.
       if (
-        process.env.GITHUB_TOKEN &&
+        (process.env.GITHUB_TOKEN || localGithubEnabled()) &&
         !candidates.some((r) => r.full_name === repo) &&
         !available(await details(repo, end))
       )

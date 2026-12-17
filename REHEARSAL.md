@@ -12,6 +12,10 @@ npm start
 
 In a second terminal run `npm run smoke` or `npm run smoke -- http://127.0.0.1:3418`. The script checks the running app, including live public GitHub requests. It prints sample counts so a fallback is visible. Live audits may use your configured OpenAI account. Use a keyless server for a free rehearsal.
 
+For a strict check use `npm run smoke -- --live`. This fails if the user, repo or organisation returns no live commits or PRs. The normal smoke test permits fallback and reports any missing data.
+
+For a local rehearsal when anonymous GitHub requests run out, use `npm run demo` after building. This starts the server on loopback only, using an already signed-in GitHub CLI for GitHub reads. A configured `GITHUB_TOKEN` takes precedence. Keep the CLI mode local. Hosted deployments should use a public-only GitHub token.
+
 ## On stage
 
 - **0–15 seconds** — Enter a volunteer’s public handle, or use `torvalds`. Point out a commit on the paper.

@@ -412,3 +412,54 @@ test("shared AI calls fall back during a burst and recover after a minute", () =
   assert.equal(allow(159999), false);
   assert.ok(allow(160000));
 });
+
+test("refused, incomplete and unreadable model responses keep the deterministic verdict", async () => {
+  const { enhance } = await import("../src/lib/openai");
+  const base = fallback(
+    statsFor("builder", [
+      {
+        repo: "builder/a",
+        message: "Update winter tests",
+        date: "2025-12-19T14:00:00Z",
+      },
+    ]),
+  );
+  for (const choice of [
+    { finish_reason: "length", message: { content: "{}" } },
+    { finish_reason: "stop", message: { refusal: "No" } },
+    { finish_reason: "stop", message: { content: "{" } },
+    { finish_reason: "stop", message: { content: '{"score":1}' } },
+  ]) {
+    global.fetch = async () => Response.json({ choices: [choice] });
+    assert.deepEqual(
+      await enhance(base, "mock", new AbortController().signal),
+      base,
+    );
+  }
+});
+test("speech outages, non-audio and empty clips all request browser fallback", async () => {
+  for (const reply of [
+    new Response(null, { status: 429 }),
+    Response.json({}),
+    new Response(null, { headers: { "content-type": "audio/mpeg" } }),
+  ]) {
+    global.fetch = async () => reply;
+    assert.deepEqual(await (await speak(req("a", "mock"))).json(), {
+      fallback: true,
+    });
+  }
+});
+test("an unrelated repository returned after a rename cannot be attributed to the requested scope", async () => {
+  let commits = 0;
+  global.fetch = async (url) => {
+    if (String(url).includes("/commits")) commits++;
+    return Response.json({
+      type: "User",
+      private: false,
+      full_name: "other/workshop",
+    });
+  };
+  const result = await (await audit(req("before/rename"))).json();
+  assert.equal(result.stats.commitsAnalysed, 0);
+  assert.equal(commits, 0);
+});
