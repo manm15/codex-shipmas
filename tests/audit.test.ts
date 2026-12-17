@@ -26,6 +26,7 @@ test("accepts profiles and repos only", () => {
   for (const s of ["@Alice", "https://github.com/Alice/", "Alice"])
     assert.equal(parseTarget(s)?.slug, "Alice");
   assert.equal(parseTarget("github.com/a/x.js")?.repo, "x.js");
+  assert.equal(parseTarget("https://www.github.com/Alice/x%2Ejs/?tab=readme#build")?.slug, "Alice/x.js");
   assert.equal(linkFor("a/x.js"), "/u/a?repo=x.js");
   for (const s of [
     "",
@@ -35,6 +36,9 @@ test("accepts profiles and repos only", () => {
     "a/b/c",
     "https://x.com/u",
     "a/%2f",
+    "https://github.com/a/x%2Fy",
+    "https://github.com/a/%2E%2E",
+    "https://github.com/a/x%ZZ",
     "-a",
     "a--b",
     null,
@@ -87,6 +91,11 @@ test("rehearsal fixtures deterministic, no live PRs on paper", () => {
     );
   }
   assert.equal(fallback(statsFor("x")).receipts.length, 0);
+  for (const slug of ["torvalds", "openai"]) {
+    const cached = fallback(preset(slug)!);
+    assert.match(cached.verdictSummary, /cached public GitHub sample/);
+    assert.ok(cached.stats.sampleCommits.every(commit => commit.repo.startsWith(slug + "/")));
+  }
 });
 test("invalid input, upstream outage and absent profiles", async () => {
   delete process.env.OPENAI_API_KEY;
@@ -175,6 +184,31 @@ test("private repository is skipped", async () => {
   );
   assert.equal(calls, 2);
 });
+test("organization audits only sample repositories owned by that organization", async () => {
+  global.fetch = async (input) => {
+    const url = new URL(String(input));
+    switch (url.pathname) {
+      case "/users/ToyCo":
+        return Response.json({ type: "Organization", public_repos: 1, followers: 0 });
+      case "/users/ToyCo/repos":
+        return Response.json([]);
+      case "/users/ToyCo/events/public":
+        return Response.json(["partner/workshop", "toyco/toys"].map((name) => ({
+          type: "PushEvent", public: true, repo: { name },
+        })));
+      case "/repos/toyco/toys/commits":
+        return Response.json([{
+          sha: "a", author: { login: "contributor" },
+          commit: { message: "Add tests for toys", author: { date: "2025-12-20T12:00:00Z" } },
+        }]);
+      default:
+        assert.fail(`Unexpected GitHub request: ${url.pathname}`);
+    }
+  };
+
+  const out = await (await audit(req("ToyCo"))).json();
+  assert.deepEqual(out.stats.sampleCommits.map(({ repo }: { repo: string }) => repo), ["toyco/toys"]);
+});
 test("AI shape, fallback and key precedence for both endpoints", async () => {
   const copy = {
     headline: "Snow",
@@ -196,17 +230,31 @@ test("AI shape, fallback and key precedence for both endpoints", async () => {
   process.env.OPENAI_API_KEY = "server";
   const keys: string[] = [];
   global.fetch = async (url, init) => {
+    const path = new URL(String(url)).pathname;
+    if (path.endsWith("/repos")) return Response.json([{
+      full_name: "ai-test-user/workshop", private: false, language: "TypeScript",
+    }]);
+    if (path.endsWith("/events/public")) return Response.json([]);
+    if (path.endsWith("/commits")) return Response.json([{
+      sha: "test-commit",
+      author: { login: "ai-test-user" },
+      commit: { author: { date: "2025-12-20T10:00:00Z" }, message: "Add tests for sleigh brakes" },
+    }]);
+    if (path.startsWith("/users/")) return Response.json({ type: "User", public_repos: 1, followers: 0 });
     keys.push(new Headers(init?.headers).get("authorization")!);
-    return String(url).endsWith("speech")
+    return path.endsWith("speech")
       ? new Response("sound", { headers: { "content-type": "audio/mpeg" } })
       : Response.json({
-          choices: [{ message: { content: JSON.stringify(copy) } }],
+          choices: [{ finish_reason: "stop", message: { content: JSON.stringify(copy) } }],
         });
   };
+  const demo = await (await audit(req("kind-elf", "browser"))).json();
+  assert.equal(demo.aiMode, "fallback");
+  assert.equal(demo.score, 94);
   for (const key of ["browser", undefined]) {
-    const result = await (await audit(req("kind-elf", key))).json();
+    const result = await (await audit(req("ai-test-user", key))).json();
     assert.equal(result.aiMode, "openai");
-    assert.equal(result.score, 94);
+    assert.equal(result.score, scoreFor(result.stats));
     assert.equal(await (await speak(req("x", key))).text(), "sound");
   }
   assert.deepEqual(keys, [

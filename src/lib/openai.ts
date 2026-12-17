@@ -78,7 +78,7 @@ export async function enhance(
   signal: AbortSignal,
 ): Promise<AuditResponse> {
   const s = base.stats;
-  if (!key || !s.commitsAnalysed) return base;
+  if (!key || !s.commitsAnalysed || s.dataSource === "preset_fallback") return base;
   try {
     // Send only computed facts. Raw commit and PR text never reaches the model.
     const response = await openAI(
@@ -113,7 +113,9 @@ export async function enhance(
       signal,
     );
     const data = await response.json();
-    const copy = validateCopy(JSON.parse(data.choices[0].message.content));
+    const choice = data.choices?.[0];
+    if (choice?.finish_reason !== "stop" || choice?.message?.refusal) return base;
+    const copy = validateCopy(JSON.parse(choice.message.content));
     if (!copy) return base;
     return {
       ...base,

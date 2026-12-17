@@ -86,11 +86,13 @@ export async function collect(t: Target) {
   ]);
   if (!user) return empty();
   const personal = !t.repo && user.type === "User";
+  const organization = user.type === "Organization";
   const candidates = (repos ?? []).filter(available);
   // Public push events identify active repositories even without a commits payload.
   const recent = (events ?? [])
     .filter(
-      (e) => e.type === "PushEvent" && e.public && validRepo(e.repo?.name),
+      (e) => e.type === "PushEvent" && e.public && validRepo(e.repo?.name) &&
+        (!organization || e.repo.name.toLowerCase().startsWith(t.login.toLowerCase() + "/")),
     )
     .map((e) => e.repo.name);
   const names = [

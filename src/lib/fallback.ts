@@ -20,6 +20,12 @@ export function fallback(stats: GitStats): AuditResponse {
   const pick =
     sampleCommits.find((c) => lazy.includes(c.message)) || sampleCommits[0];
   const who = username.split("/")[0];
+  const provenance =
+    stats.dataSource === "preset_fallback"
+      ? stats.name
+        ? "Santa reviewed a cached public GitHub sample."
+        : "Santa reviewed a fictional rehearsal sample."
+      : null;
   const receipts: AuditResponse["receipts"] = n
     ? [
         {
@@ -69,10 +75,10 @@ export function fallback(stats: GitStats): AuditResponse {
         ? "On the sleigh crew"
         : "On wrapping duty",
     verdictSummary: !n
-      ? "No public commits could be verified. Check the spelling or try again later. This score is provisional."
+      ? "No public commits could be verified. Check the spelling or try again later for a score based on public evidence."
       : nice
-        ? "Santa saved " + who + " a seat up front. Mind the antlers."
-        : "Santa has questions for " + who + ". The gift box stays locked.",
+        ? `${provenance ?? ("Santa reviewed " + who + "'s commits.")} He saved ${who} a seat up front.`
+        : `${provenance ?? ("Santa has questions for " + who + ".")} The gift box stays locked.`,
     receipts,
     carol: {
       title: "The Ballad of " + who,
