@@ -2,6 +2,8 @@ import * as THREE from "three";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import type { Frame } from "../lib/santaFallback";
 
+import { niceGiftPose } from "./sleigh";
+
 type Point = [number, number, number];
 type Material = THREE.MeshStandardMaterial;
 
@@ -285,6 +287,8 @@ export function createSanta() {
     const talking = reducedMotion ? 0 : frame.talking;
     const idle = beat === "idle", waiting = beat === "waiting", read = beat === "read";
     const flight = beat === "nice" ? smoothstep(t, .36, .55) : beat === "result" ? airborne : 0;
+    const presenting = beat === "nice" || (beat === "result" && airborne > .5);
+    const giftTime = beat === "result" ? 1 : t;
     const shrug = beat === "naughty" ? windowed(t, .31, .44, .72, .88) : 0;
     const grab = beat === "naughty" ? windowed(t, .48, .64, .67, .8) : 0;
     const stamp = beat === "nice" || beat === "naughty" ? windowed(t, .04, .106, .12, .23) : 0;
@@ -379,9 +383,26 @@ export function createSanta() {
       hand.position.lerp(gaitTarget.set(s * 1.49, 1.28 + bob + .06 * Math.cos(stride * 2), .32 + .44 * armSwing), armTravel);
       hand.rotation.x += -.35 * armSwing * armTravel;
       elbow.lerp(gaitTarget.set(s * 1.43, 1.85 + bob, .19 + .22 * armSwing), armTravel);
+      if (presenting) {
+        if (s < 0) {
+          // The list stays in the other mitten throughout the delivery.
+          hand.position.set(-1.12, 2.02, 1.53);
+          hand.rotation.set(0, 0, .22);
+          elbow.set(-1.40, 1.83 + lift, .70);
+        } else {
+          const pickup = smoothstep(giftTime, .43, .58);
+          const scale = niceGiftPose(giftTime, time, gaitTarget);
+          gaitTarget.y -= .47 * scale;
+          gaitTarget.z += .08;
+          hand.position.set(1.12, 2.02, 1.53).lerp(gaitTarget, pickup);
+          hand.rotation.set(-.32 * pickup, 0, -.22 + .30 * pickup);
+          elbow.set(1.44 + .18 * pickup, 1.83 + lift, .52 + .78 * smoothstep(giftTime, .60, .86));
+        }
+      }
       // Rotate each cuff with its forearm as the grip unfolds into a wave.
       direction.set(-s * .08 - .13 * flick - .28 * nudge, .077 + .48 * reach + .13 * shrug,
         .34 - .22 * reach).normalize();
+      if (presenting) direction.subVectors(hand.position, elbow).normalize();
       cuff.position.copy(hand.position).addScaledVector(direction, -.353);
       cuff.quaternion.setFromUnitVectors(front, direction);
       sleeve(upper, shoulder, elbow);

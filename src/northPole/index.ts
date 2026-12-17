@@ -245,8 +245,12 @@ export function mountSanta(host: HTMLElement): Stage {
       const wideShot = Math.max(baseDistance, 5.25 / camera.aspect);
       const closeUp = Math.max(4.6, 1.7 + 3.7 / camera.aspect);
       const onPaper = THREE.MathUtils.lerp(wideShot, closeUp, reducedMotion ? 0 : close);
-      const distance = THREE.MathUtils.lerp(onPaper, Math.max(11.1, 8.3 / camera.aspect), flying);
-      const focusY = beat === "laugh" ? 3.16 : idle ? 2.78 : 2.42 - flying * .32 + (beat === "result" && width <= 800 ? 1.65 : 0);
+      const readingData = beat === "result" ? document.querySelector<HTMLElement>("[data-audit-feed]") : null;
+      const scrollRange = readingData ? readingData.scrollHeight - readingData.clientHeight : 0;
+      const manualProgress = readingData ? scrollRange > 0 ? readingData.scrollTop / scrollRange : 0 : undefined;
+      const distance = readingData && width > 800 ? 7.4
+        : THREE.MathUtils.lerp(onPaper, Math.max(11.1, 8.3 / camera.aspect), flying);
+      const focusY = readingData ? 2.65 : beat === "laugh" ? 3.16 : idle ? 2.78 : 2.42 - flying * .32 + (beat === "result" && width <= 800 ? 1.65 : 0);
       const offsetScene = width > 800 && (beat === "result" || !!document.querySelector("[data-santa-chat][open]"));
       const resultShift = offsetScene ? -distance * .13 * camera.aspect : 0;
       if (!camera.position.z) {
@@ -267,13 +271,8 @@ export function mountSanta(host: HTMLElement): Stage {
       atmosphere.update(camera, seconds, flight.intensity, reducedMotion);
       village.update(reducedMotion ? 0 : seconds);
       santa.update(frame, pointer, wave, flying, stride);
-      letter.update(frame, sheet);
-      const tuck = beat === "nice" ? smoothstep(t, .35, .53)
-        : beat === "naughty" ? smoothstep(t, .2, .37) * (1 - smoothstep(t, .77, .9))
-        : progress;
-      letter.group.position.y = 2 - tuck * 1.2;
-      letter.group.scale.setScalar(1 - tuck);
-      letter.group.visible = tuck < .995 && (!idle || stride < .3 && Math.abs(walkHeading) < .3);
+      letter.update(frame, sheet, manualProgress);
+      letter.group.visible = !idle || stride < .3 && Math.abs(walkHeading) < .3;
       const giftId = beat === "result" && isNice
         ? document.querySelector<HTMLElement>("[data-gift]")?.dataset.gift ?? null
         : null;
@@ -282,6 +281,7 @@ export function mountSanta(host: HTMLElement): Stage {
       canOpenGift = beat === "result" && isNice && !giftId;
       sleigh.update(frame, sheet, unfold);
       collectible.update(giftId, unfold, seconds, reducedMotion);
+      sleigh.present.visible = !readingData;
       renderer.clear();
       renderer.render(world, camera);
       if (idle) {

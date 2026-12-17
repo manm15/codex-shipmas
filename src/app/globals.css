@@ -743,3 +743,47 @@ button:disabled {
 .shelf li { padding-bottom: 12px; border-bottom: 1px solid #bb9b6b80; }
 .shelf h3 { font: 600 1.3rem var(--font-display); }
 .shelf p { font-size: .86rem; margin-bottom: 8px; }
+
+.audit-scroll-dialog .audit-feed {
+  max-height: min(37dvh, 360px);
+  min-height: 90px;
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding-right: 12px;
+  scrollbar-color: #b0763a #ebd6ac;
+}
+.audit-scroll-dialog .evidence-log h3 { font: 600 1.2rem var(--font-display); }
+.audit-scroll-dialog .evidence-log h3 span { margin-left: 4px; font: 500 .72rem var(--font-evidence); }
+.audit-scroll-dialog .evidence-log p { font-size: .82rem; margin-block: 4px; }
+.audit-scroll-dialog .audit-feed li { min-height: 74px; }
+.audit-score-notes { font-size: .85rem; margin-top: 10px; }
+.audit-score-notes summary { cursor: pointer; margin-bottom: 8px; font-weight: 700; }
+.result-focus a { pointer-events: auto; }
+@media (min-width: 850px) {
+  .audit-scroll-dialog { margin: auto auto auto 4vw; width: min(43vw, 510px); }
+  .audit-scroll-dialog::backdrop { background: linear-gradient(90deg, #11182f88, transparent 72%); backdrop-filter: none; }
+}
+
+.x-share {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  margin-top: 12px;
+  pointer-events: auto;
+  width: fit-content;
+}
+.x-share details {
+  color: #fff1cd;
+  font-size: .78rem;
+  background: #152640d9;
+  border: 1px solid #ffda8c70;
+  border-radius: 7px;
+  padding: 6px 9px;
+}
+.x-share details[open] { width: min(270px, 43vw); }
+.x-share summary { cursor: pointer; }
+.x-share label, .x-share input { display: block; }
+.x-share label { margin-top: 8px; }
+.x-share input { width: 100%; margin-block: 4px; color: #1d2130; padding: 6px; border-radius: 4px; }
+.x-share details a { text-decoration: underline; }

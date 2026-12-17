@@ -4,6 +4,7 @@ import { useEffect, useRef, useState, type FormEvent } from "react";
 import type { Row } from "@/lib/santaFallback";
 import type { AuditResponse } from "@/lib/types";
 import SantaChat from "./SantaChat";
+import XShare from "./XShare";
 import ReadmeBadge from "./ReadmeBadge";
 import CollectibleActions, { type CollectedGift } from "./CollectibleActions";
 import VoicePreview from "./VoicePreview";
@@ -16,7 +17,7 @@ import { useAuditController } from "./auditController";
 const keyStorage = "shipmas.openai-key";
 const presets = ["torvalds", "openai", "chaos-elf"];
 const auditSteps = [
-  "Checking 2am commits…",
+  "Delivering your letter…",
   "Counting wip messages…",
   "Consulting Santa’s legal team…",
 ];
@@ -134,9 +135,10 @@ function AuditCard({ audit, target, onReplay, onReset }: {
 
 function EvidenceLog({ rows }: { rows: Row[] }) {
   return (
-    <details className="evidence-log">
-      <summary>Read the audit roll <span>{rows.length} entries</span></summary>
-      <ul>
+    <section className="evidence-log" aria-labelledby="roll-title">
+      <h3 id="roll-title">Audit data <span>{rows.length} entries</span></h3>
+      <p>Scroll the entries to unroll Santa’s copy.</p>
+      <ol className="audit-feed" tabIndex={0} aria-label="Scroll through audit data" data-audit-feed>
         {rows.map((row, index) => (
           <li key={`${row.repo}-${row.utc}-${index}`}>
             <span className="receipt-label">{row.kind === "pr" ? `PR ${row.ref ?? ""}` : "Commit"} · {row.repo}</span>
@@ -144,8 +146,8 @@ function EvidenceLog({ rows }: { rows: Row[] }) {
             <time dateTime={row.utc}>{row.utc.replace("T", " ").replace(/\.\d+Z$|Z$/u, " UTC")}</time>
           </li>
         ))}
-      </ul>
-    </details>
+      </ol>
+    </section>
   );
 }
 
@@ -157,7 +159,7 @@ function KeepsakeDialog({ item, onClose, children }: {
   const dialog = useRef<HTMLDialogElement>(null);
   useEffect(() => { dialog.current?.showModal(); }, []);
   return (
-    <dialog ref={dialog} className="keepsake-dialog" onClose={onClose} aria-label={item === "collection" ? "Your collection" : keepsakes[item]}>
+    <dialog ref={dialog} className={`keepsake-dialog ${item === "evidence" ? "audit-scroll-dialog" : ""}`} onClose={onClose} aria-label={item === "collection" ? "Your collection" : keepsakes[item]}>
       <button className="close-key" type="button" onClick={onClose} aria-label="Close keepsake">×</button>
       {children}
     </dialog>
@@ -305,6 +307,7 @@ export default function AuditExperience({ initialTarget }: { initialTarget?: str
       {complete ? (
         <div ref={resultRef} tabIndex={-1} className="result-focus">
           <AuditCard audit={result} target={target || result.stats.username} onReplay={() => { setGift(null); setCarolPlaying(false); replay(); window.scrollTo(0,0); }} onReset={newAudit} />
+          {hasEvidence && <XShare target={target || result.stats.username} />}
 
         </div>
       ) : waiting || film ? (
@@ -375,6 +378,9 @@ export default function AuditExperience({ initialTarget }: { initialTarget?: str
             <>
               <div className="section-heading"><span className="eyebrow">{target}</span><h2>Santa’s audit book</h2></div>
               <p className="book-gift"><strong>{nice ? "Santa’s gift" : "Coal prescription"}</strong> · {result.gift}</p>
+              {sheet && sheet.rows.length > 0 && <EvidenceLog rows={sheet.rows} />}
+              <details className="audit-score-notes">
+                <summary>How Santa scored it</summary>
               <ul className="receipts-list">
                 {result.receipts.map(receipt => (
                   <li key={receipt.label} data-kind={receipt.kind}>
@@ -382,7 +388,7 @@ export default function AuditExperience({ initialTarget }: { initialTarget?: str
                   </li>
                 ))}
               </ul>
-              {sheet && sheet.rows.length > 0 && <EvidenceLog rows={sheet.rows} />}
+              </details>
             </>
           )}
           {keepsake === "carol" && (

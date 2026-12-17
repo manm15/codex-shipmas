@@ -248,7 +248,33 @@ function listPage() {
     }
     map.needsUpdate = true;
   }
-  return { map, print };
+  let cachedSheet: Sheet | null = null;
+  let cachedIndex = -1;
+  let panels: HTMLCanvasElement[] = [];
+  function feed(sheet: Sheet, progress: number) {
+    const cursor = THREE.MathUtils.clamp(progress, 0, 1) * Math.max(0, sheet.rows.length - 1);
+    const index = Math.floor(cursor);
+    // Keep only the two adjacent sections in memory. Their ink and fibres
+    // travel together over the continuous paper, without replacing a page.
+    if (cachedSheet !== sheet || cachedIndex !== index) {
+      panels = [index, Math.min(index + 1, sheet.rows.length - 1)].map(i => {
+        print(sheet, Math.max(0, i), false);
+        const panel = document.createElement("canvas");
+        panel.width = 1024;
+        panel.height = 600;
+        panel.getContext("2d")!.drawImage(c.canvas, 0, 0, 1024, 600, 0, 0, 1024, 600);
+        return panel;
+      });
+      cachedSheet = sheet;
+      cachedIndex = index;
+    }
+    c.drawImage(blank, 0, 0);
+    const offset = (cursor - index) * 600;
+    panels.forEach((panel, i) => c.drawImage(panel, 0, i * 600 - offset));
+    map.needsUpdate = true;
+    return cursor;
+  }
+  return { map, print, feed };
 }
 
 // The tail wraps round a spiral. Vertices are spaced by arc length, so the
@@ -297,35 +323,41 @@ export function createLetter() {
   );
   scroll.visible = false;
   group.add(pouch, scroll);
-  let lastSheet: Sheet | null = null, lastIndex = -1, lastStamp = false;
+  let lastSheet: Sheet | null = null, lastStamp = false;
 
-  function update(frame: Frame, sheet: Sheet | null) {
+  function update(frame: Frame, sheet: Sheet | null, manualProgress?: number) {
     const { beat, t, reducedMotion } = frame;
     const time = reducedMotion ? 0 : frame.seconds;
     const reading = beat === "read";
     const waiting = beat === "waiting";
     const verdict = beat === "nice" || beat === "naughty" || beat === "result";
-    const lifted = beat === "idle" ? 0 : waiting && !reducedMotion ? ease(t * 4) : 1;
+    const inspecting = manualProgress !== undefined;
+    const flight = waiting && !reducedMotion ? ease(t / .55) : 1;
+    group.position.set(-5 * (1 - flight), 2 + 2.3 * Math.sin(flight * Math.PI) + 1.5 * (1 - flight), 1.45 + 3 * (1 - flight));
+    group.scale.setScalar(1 + .3 * (1 - flight));
+    const lifted = inspecting ? 1 : beat === "idle" ? 0 : waiting ? (reducedMotion ? 1 : ease((t - .65) / .3)) : 1;
     pouch.position.y = -.32 * lifted;
     flap.rotation.x = -(Math.PI + .32) * lifted;
-    group.rotation.z = -.024 * (1 - lifted) + .009 * Math.sin(time * 2.1);
+    group.rotation.z = (1 - flight) * -.65 - .024 * (1 - lifted) + .009 * Math.sin(time * 2.1);
     group.rotation.x = -.067 + .014 * Math.cos(time * 2.1);
-    scroll.visible = sheet !== null && !waiting && beat !== "idle";
+    scroll.visible = sheet !== null && (inspecting || (!waiting && beat !== "idle"));
     if (!sheet || !scroll.visible) return;
 
-    const open = reading && !reducedMotion ? ease(t * 4.8) : 1;
-    const stamped = verdict && (beat === "result" || t >= .105 || reducedMotion);
+    const open = reading && !inspecting && !reducedMotion ? ease(t * 4.8) : 1;
+    const stamped = !inspecting && verdict && (beat === "result" || t >= .105 || reducedMotion);
     const recoil = stamped && beat !== "result" && !reducedMotion
       ? .037 * (1 - ease((t - .105) * 13)) : 0;
-    bend(open, Math.sin(time * 2.2), recoil);
-    const n = sheet.rows.length;
-    const cursor = reading && !reducedMotion ? (t - .26) / .43 : 1;
-    const index = cursor >= 1 ? 0 : Math.max(0, Math.floor(cursor * n));
-    if (sheet !== lastSheet || index !== lastIndex || stamped !== lastStamp) {
-      page.print(sheet, index, stamped);
+    const progress = inspecting ? THREE.MathUtils.clamp(manualProgress!, 0, 1)
+      : reading ? THREE.MathUtils.clamp((t - .15) / .8, 0, 1) : 1;
+    const cursor = progress * Math.max(0, sheet.rows.length - 1);
+    bend(open, Math.sin(time * 2.2 + cursor * Math.PI * 2), recoil);
+    if (!stamped) {
+      page.feed(sheet, progress);
+      lastStamp = false;
+    } else if (sheet !== lastSheet || !lastStamp) {
+      page.print(sheet, Math.max(0, sheet.rows.length - 1), true);
       lastSheet = sheet;
-      lastIndex = index;
-      lastStamp = stamped;
+      lastStamp = true;
     }
   }
   return { group, update };

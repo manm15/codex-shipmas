@@ -52,6 +52,18 @@ function part() {
   return { add, box, bead, wire, star, build };
 }
 
+// Shared with Santa's mitten: the parcel remains in his grip from pickup
+// through the forward presentation, including the settled result pose.
+export function niceGiftPose(t: number, time: number, target: THREE.Vector3) {
+  const rise = THREE.MathUtils.smoothstep(t, .29, .43);
+  const delivery = THREE.MathUtils.smoothstep(t, .60, .86);
+  const arc = Math.sin(delivery * Math.PI);
+  target.set(1.71 - .66 * delivery + .40 * arc,
+    1.56 - 3.4 * (1 - rise) + .70 * arc + delivery * (.20 + .035 * Math.sin(time * 3)),
+    .32 + 2.68 * delivery);
+  return .62 + .38 * delivery;
+}
+
 export function createSleigh() {
   const group = new THREE.Group();
   group.visible = false;
@@ -171,13 +183,11 @@ export function createSleigh() {
     cover.rotation.set(-opening * .75, opening * .22, -opening * .62);
     if (nice) {
       const rise = ease(.29, .43);
-      const delivery = ease(.58, .88);
+      const delivery = ease(.60, .86);
       const arc = Math.sin(delivery * Math.PI);
       const time = reducedMotion ? 0 : frame.seconds;
       sleigh.position.y = -3.4 * (1 - rise);
-      box.position.set(1.71 * (1 - delivery) + arc * .91, 1.56 + sleigh.position.y + arc * .49 +
-        delivery * (.2 + .035 * Math.sin(time * 3)), .32 + 2.68 * delivery + .76 * arc);
-      box.scale.setScalar(.62 + .38 * delivery);
+      box.scale.setScalar(niceGiftPose(t, time, box.position));
       box.rotation.set(.04 * delivery, .33 - .53 * delivery, -.1 + .2 * arc + .055 * delivery);
       const bounce = Math.max(0, t - .855) * 75;
       knot.scale.y = 1 - .32 * Math.sin(bounce) * Math.exp(-.36 * bounce);
