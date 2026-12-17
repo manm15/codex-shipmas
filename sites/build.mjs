@@ -4,7 +4,7 @@ import { build as bundle } from "esbuild";
 import { build as client } from "vite";
 
 await client({ configFile: "sites/vite.config.mjs" });
-const mime = { ".js": "text/javascript", ".css": "text/css", ".html": "text/html", ".woff2": "font/woff2", ".woff": "font/woff", ".jpg": "image/jpeg" };
+const mime = { ".js": "text/javascript", ".css": "text/css", ".html": "text/html", ".woff2": "font/woff2", ".woff": "font/woff", ".jpg": "image/jpeg", ".mp3": "audio/mpeg" };
 const files = {};
 async function register(url, path) {
   files[url] = { type: mime[extname(path)] ?? "application/octet-stream", data: (await readFile(path)).toString("base64") };
@@ -16,6 +16,9 @@ for (const file of await readdir("sites-build/client", { recursive: true, withFi
   await register(path.slice(root.length), path);
 }
 await register("/share-cover.jpg", "sites/share-cover.jpg");
+for (const name of await readdir("sites/voice")) {
+  if (/^[a-z-]+\.mp3$/.test(name)) await register("/voice/" + name, "sites/voice/" + name);
+}
 
 const worker = await bundle({
   entryPoints: ["sites/worker.mjs"],
@@ -50,4 +53,10 @@ const audit = await site.fetch(new Request("https://example.com/api/audit", {
 }), {});
 if (!home.ok || !(await home.text()).includes("/assets/") || (await audit.json()).score !== 12) {
   throw Error("Sites Worker smoke check failed");
+}
+const demoVoice = await site.fetch(new Request("https://example.com/api/tts", {
+  method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({text:"Ho, ho, ho!"}),
+}), {});
+if (demoVoice.headers.get("content-type") !== "audio/mpeg" || (await demoVoice.arrayBuffer()).byteLength < 1000) {
+  throw Error("Sites Worker demo audio check failed");
 }

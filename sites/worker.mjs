@@ -6,9 +6,30 @@ import { POST as pulls } from "../src/app/api/pulls/route";
 import { POST as tts } from "../src/app/api/tts/route";
 import { GET as badge } from "../src/app/api/badge/route";
 import { GET as health } from "../src/app/api/health/route";
+import { input } from "../src/lib/request";
 import { parseTarget } from "../src/lib/target";
 
-const posts = new Map([["/api/audit", audit], ["/api/chat", chat], ["/api/pulls", pulls], ["/api/tts", tts]]);
+const cueClips = new Map([
+  ["Ho, ho, ho! Now, let’s see who made the nice list.", "preview"],
+  ["Ho, ho, ho!", "laugh"],
+  ["“wip”", "chaos-reading"],
+  ["“Add tests for sleigh brakes”", "nice-reading"],
+  ["@chaos-elf is naughty! No presents this year!", "chaos-verdict"],
+  ["@kind-elf is on the nice list! Hop in. This one’s for you!", "nice-verdict"],
+]);
+
+async function speech(request) {
+  const phrase = await input(request.clone(), "text");
+  const clip = typeof phrase === "string" ? cueClips.get(phrase.trim()) : null;
+  if (clip && !request.headers.has("x-openai-api-key")) {
+    const audio = asset("/voice/" + clip + ".mp3", "GET");
+    audio.headers.set("X-Shipmas-Audio", "recorded-openai");
+    return audio;
+  }
+  return tts(request);
+}
+
+const posts = new Map([["/api/audit", audit], ["/api/chat", chat], ["/api/pulls", pulls], ["/api/tts", speech]]);
 const gets = new Map([["/api/badge", badge], ["/api/health", health]]);
 const escape = (s) => s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 

@@ -19,7 +19,26 @@ export async function fetch(input, init) {
   const headers = new Headers(options.headers);
   headers.set("Cache-Control", "no-cache");
   try {
-    const response = await globalThis.fetch(input, { ...options, headers, cf: { cacheTtl: 0 } });
+    const isOpenAI = typeof input === "string" && input.startsWith("https://api.openai.com/v1/");
+    let response;
+    if (isOpenAI) {
+      const { signal, ...request } = options;
+      const outbound = globalThis.fetch(input, { ...request, headers });
+      // Reject locally at the deadline even on runtimes whose fetch rejects
+      // abort signals supplied as part of the outbound request.
+      if (signal?.aborted) throw signal.reason;
+      if (signal) {
+        let abort;
+        const cancelled = new Promise((_, reject) => {
+          abort = () => reject(signal.reason);
+          signal.addEventListener("abort", abort, { once: true });
+        });
+        try { response = await Promise.race([outbound, cancelled]); }
+        finally { signal.removeEventListener("abort", abort); }
+      } else response = await outbound;
+    } else {
+      response = await globalThis.fetch(input, { ...options, headers, cf: { cacheTtl: 0 } });
+    }
     if (!response.ok && typeof input === "string" && input.startsWith("https://api.github.com/") && response.status !== 404 && response.status !== 409) {
       console.warn("GitHub upstream returned", response.status);
     }
