@@ -144,10 +144,16 @@ export function createSanta() {
     oval(chest, gold, 0, y, 1.1 - y*y*.25, .072, .072, .043);
   }
 
+  const legs = [-1, 1].map(s => {
+    const hip = joint(group, s * .56, .85, .04);
+    oval(hip, darkRed, 0, -.20, 0, .46, .52, .5);
+    const boot = joint(hip, 0, -.58, .01);
+    oval(boot, leather, 0, 0, 0, .47, .27, .56);
+    oval(boot, leather, s * .04, -.06, .24, .49, .21, .63);
+    return { s, hip, boot };
+  });
+
   const arms = [-1, 1].map(s => {
-    oval(group, darkRed, s * .56, .65, .04, .46, .52, .5);
-    oval(group, leather, s * .56, .27, .05, .47, .27, .56);
-    oval(group, leather, s * .60, .21, .29, .49, .21, .63);
     const upper = joint(group), lower = joint(group);
     oval(upper, suit, 0, 0, 0, .474, 1, .475);
     oval(lower, suit, 0, 0, 0, .415, 1, .413);
@@ -174,7 +180,7 @@ export function createSanta() {
   // Solve the sleeves back from the mitten grip. The elbow can lift without
   // pulling the other hand off the edge of the envelope.
   const axis = new THREE.Vector3(0, 1, 0), front = new THREE.Vector3(0, 0, 1);
-  const direction = new THREE.Vector3();
+  const direction = new THREE.Vector3(), gaitTarget = new THREE.Vector3();
   function sleeve(part: THREE.Group, a: THREE.Vector3, b: THREE.Vector3, endCap = .342) {
     direction.subVectors(b, a);
     part.position.lerpVectors(a, b, .5);
@@ -272,7 +278,7 @@ export function createSanta() {
     return smoothstep(x, start, high) * (1 - smoothstep(x, low, end));
   }
 
-  function update(frame: Frame, pointer: THREE.Vector2, interaction = 0, airborne = 0) {
+  function update(frame: Frame, pointer: THREE.Vector2, interaction = 0, airborne = 0, walking = 0) {
     const { beat, reducedMotion } = frame;
     const time = reducedMotion ? 0 : frame.seconds;
     const t = reducedMotion ? (frame.t < .4 ? 0 : 1) : frame.t;
@@ -286,11 +292,23 @@ export function createSanta() {
     const hello = Math.max(click, flight);
     const wave = click * Math.sin((1 - interaction) * 19) +
       flight * (1 - click) * Math.sin(time * 6) * .65;
+    // A planted stance alternates with a lifted swing; blend back to the
+    // original reading pose as travel stops, without changing the root motion.
+    const stride = time * 8;
+    const travel = reducedMotion ? 0 : clamp(walking, 0, 1) * (1 - flight);
+    const step = Math.sin(stride);
+    const bob = .09 * Math.abs(step) * travel;
+    for (const { s, hip, boot } of legs) {
+      const swing = s * step;
+      hip.rotation.x = .48 * swing * travel;
+      hip.position.y = .85 + .14 * Math.max(0, swing) * travel;
+      boot.rotation.x = -.20 * swing * travel;
+    }
     const breath = Math.sin(time * 2.27);
     const adjust = waiting ? windowed(t, .09, .31, .41, .66) : 0;
 
     // Eyes lead the downward tilt, scan, then peek over the rims before the laugh.
-    const glance = idle ? windowed(time % 6, 2.36, 2.66, 3.91, 4.25) : 0;
+    const glance = idle && travel < .01 ? windowed(time % 6, 2.36, 2.66, 3.91, 4.25) : 0;
     const reading = waiting ? .7 : read ? (reducedMotion ? 1 : 1 - smoothstep(t, .78, .91))
       : glance * (1 - hello);
     const tilt = idle ? windowed(time % 6, 2.5, 2.96, 4.02, 4.5) * (1 - hello)
@@ -305,10 +323,11 @@ export function createSanta() {
     const laugh = bounce(0);
     const shoulders = bounce(.033);
     const lean = .033 * Math.sin(time * 1.12) + .07 * lookX + .08 * hello - .08 * grab;
-    const lift = .037 * breath + .103 * shoulders - .095 * stamp;
+    const lift = .037 * breath + .103 * shoulders - .095 * stamp + bob;
     chest.position.set(lean * .52, 1.65 + lift, 0);
     chest.scale.set(1 + .012 * breath + .035 * shoulders, 1 - .022 * shoulders, 1 + .016 * breath);
-    chest.rotation.z = -.32 * lean;
+    chest.rotation.z = -.32 * lean + .035 * step * travel;
+    chest.rotation.y = .055 * step * travel;
     head.position.set(lean, 3.37 + lift + .036 * laugh - .063 * tilt, .16 + .092 * tilt);
     head.rotation.set(
       .225 * tilt - .13 * lookY - laugh * .19 - .063 * hello + .067 * stamp,
@@ -321,7 +340,7 @@ export function createSanta() {
     whiskers.rotation.z = -.032 * curious;
     jaw.scale.set(1 + .18 * hello - .28 * talking, .52 + .93 * laugh + talking * .68 + .26 * hello, 1);
     jaw.position.y = -.374 - .031 * talking;
-    pom.rotation.z = .37 * Math.sin(time * 2.27 - .53) + .9 * bounce(.069) - .6 * wave;
+    pom.rotation.z = .12 * Math.sin(stride - .6) * travel + .37 * Math.sin(time * 2.27 - .53) + .9 * bounce(.069) - .6 * wave;
     pom.position.y = .125 - .092 * bounce(.074) + .029 * Math.sin(time * 3.1);
     cap.rotation.z = -.035 + .03 * bounce(.052) - .019 * wave;
     lenses.position.y = -.052 * tilt + .041 * bounce(.056) + .072 * adjust;
@@ -353,6 +372,13 @@ export function createSanta() {
       hand.rotation.set(-.12 * raised, s * .126 * shrug, s * (-.22 + .99 * shrug) + tiltWrist);
       shoulder.set(s * .96 + lean * .55, 2.245 + lift, .212);
       elbow.set(s * (1.284 + .24 * raised + .16 * shrug), 1.83 + lift + .56 * reach + .32 * shrug, .52);
+      // Keep a waving hand free while the other arm counter-swings against
+      // its leg. A slight elbow bend gives the mittens a relaxed weight.
+      const armTravel = travel * (1 - Math.max(raised, nudge));
+      const armSwing = s * step;
+      hand.position.lerp(gaitTarget.set(s * 1.49, 1.28 + bob + .06 * Math.cos(stride * 2), .32 + .44 * armSwing), armTravel);
+      hand.rotation.x += -.35 * armSwing * armTravel;
+      elbow.lerp(gaitTarget.set(s * 1.43, 1.85 + bob, .19 + .22 * armSwing), armTravel);
       // Rotate each cuff with its forearm as the grip unfolds into a wave.
       direction.set(-s * .08 - .13 * flick - .28 * nudge, .077 + .48 * reach + .13 * shrug,
         .34 - .22 * reach).normalize();

@@ -665,3 +665,81 @@ button:disabled {
 @media (max-height: 620px) and (max-width: 800px) {
   .result-focus .verdict-summary { display: none; }
 }
+
+.pole-tools .talk-santa {
+  width: auto;
+  padding-inline: 17px;
+  border-radius: 24px;
+  color: #ffe9ae;
+  font-weight: 700;
+  white-space: nowrap;
+}
+.walk-hint {
+  position: fixed;
+  right: 4vw;
+  bottom: 2vh;
+  color: #20344e;
+  font: 700 .7rem var(--font-evidence);
+  text-shadow: 0 1px 4px #fff9;
+  pointer-events: none;
+}
+.santa-stage[data-stage="paper"] ~ .mail .walk-hint { display: none; }
+.unwrap-gift, .gift-reveal {
+  position: fixed;
+  right: min(7vw, 130px);
+  bottom: max(18vh, 154px);
+  z-index: 2;
+}
+.unwrap-gift {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  border: 1px solid #ffe8a0;
+  border-radius: 999px;
+  padding: 11px 19px;
+  background: linear-gradient(#b53138, #781827);
+  box-shadow: 0 3px 0 #4f1020, 0 3px 22px #ffb85a77;
+  color: #fff7dc;
+  font-weight: 700;
+}
+.unwrap-gift:hover { filter: brightness(1.2); }
+.gift-reveal {
+  pointer-events: none;
+  text-shadow: 0 2px 7px #051127, 0 2px 16px #051127;
+  text-align: right;
+  color: #fff8e3;
+  width: min(340px, 42vw);
+}
+.gift-reveal h2 { font: 600 clamp(21px, 3vw, 38px)/1.04 var(--font-display); margin-block: 6px; }
+.gift-reveal p { font-size: .87rem; }
+.gift-reveal small, .gift-kicker { color: #fff0bb; font-size: .73rem; }
+.gift-kicker { font-family: var(--font-evidence); text-transform: uppercase; letter-spacing: .07em; }
+.gift-actions { display: flex; justify-content: flex-end; gap: 6px; margin-top: 9px; flex-wrap: wrap; }
+.gift-actions button { background: #14243bee; color: #fff6dd; pointer-events: auto; border-color: #ffe29e99; }
+.gift-actions button:hover { color: #2c1a10; }
+@media (max-width: 800px) {
+  .walk-hint { display: none; }
+  .unwrap-gift, .gift-reveal { right: 4vw; }
+}
+
+.readme-badge { display: grid; gap: 9px; margin-bottom: 22px; }
+.readme-badge h3 { font: 600 1.45rem var(--font-display); }
+.readme-badge p, .readme-badge span { font-size: .85rem; }
+.readme-badge label { font: 700 .78rem var(--font-sans); }
+.readme-badge :is(input,textarea) {
+  width: 100%;
+  color: #29281d;
+  border: 1px solid #c3ac82;
+  border-radius: 6px;
+  padding: 8px;
+  background: #fffaf0;
+  font-size: .82rem;
+}
+.readme-badge textarea { font-family: var(--font-evidence); }
+.readme-badge .badge-note { color: #75431c; }
+.readme-badge button { justify-self: start; }
+
+.shelf { display: grid; gap: 12px; margin-bottom: 16px; }
+.shelf li { padding-bottom: 12px; border-bottom: 1px solid #bb9b6b80; }
+.shelf h3 { font: 600 1.3rem var(--font-display); }
+.shelf p { font-size: .86rem; margin-bottom: 8px; }

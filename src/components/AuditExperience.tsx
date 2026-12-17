@@ -3,6 +3,9 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import type { Row } from "@/lib/santaFallback";
 import type { AuditResponse } from "@/lib/types";
+import SantaChat from "./SantaChat";
+import ReadmeBadge from "./ReadmeBadge";
+import CollectibleActions, { type CollectedGift } from "./CollectibleActions";
 import VoicePreview from "./VoicePreview";
 import CarolPlayer from "./CarolPlayer";
 import SantaStage from "./SantaStage";
@@ -147,14 +150,14 @@ function EvidenceLog({ rows }: { rows: Row[] }) {
 }
 
 function KeepsakeDialog({ item, onClose, children }: {
-  item: Keepsake;
+  item: Keepsake | "collection";
   onClose: () => void;
   children: React.ReactNode;
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
   useEffect(() => { dialog.current?.showModal(); }, []);
   return (
-    <dialog ref={dialog} className="keepsake-dialog" onClose={onClose} aria-label={keepsakes[item]}>
+    <dialog ref={dialog} className="keepsake-dialog" onClose={onClose} aria-label={item === "collection" ? "Your collection" : keepsakes[item]}>
       <button className="close-key" type="button" onClick={onClose} aria-label="Close keepsake">×</button>
       {children}
     </dialog>
@@ -166,6 +169,17 @@ export default function AuditExperience({ initialTarget }: { initialTarget?: str
   const [apiKey, setApiKey] = useState<string>();
   const [serverKey, setServerKey] = useState(false);
   const [keyOpen, setKeyOpen] = useState(false);
+  const [chatOpen, setChatOpen] = useState(false);
+  const [gift, setGift] = useState<CollectedGift | null>(null);
+  const [collection, setCollection] = useState<string[]>([]);
+  const [shelf, setShelf] = useState<CollectedGift[] | null>(null);
+  const shelfButton = useRef<HTMLButtonElement>(null);
+  async function openShelf() {
+    const { collectibles } = await import("@/northPole/collectible");
+    setShelf(collectibles.filter(item => collection.includes(item.id)));
+  }
+  const giftPending = useRef(false);
+  const chatTalking = useRef(0);
   const [keepsake, setKeepsake] = useState<Keepsake | null>(null);
   const activeKeepsake = useRef<HTMLButtonElement | null>(null);
   function closeKeepsake() {
@@ -207,6 +221,34 @@ export default function AuditExperience({ initialTarget }: { initialTarget?: str
     if (complete) resultRef.current?.focus({ preventScroll: true });
   }, [complete]);
 
+  useEffect(() => {
+    try {
+      const saved: unknown = JSON.parse(localStorage.getItem("shipmas.collection") || "[]");
+      if (Array.isArray(saved)) setCollection(saved.filter((id): id is string => typeof id === "string").slice(0, 16));
+    } catch { /* The collection can still be used this session. */ }
+  }, []);
+
+  async function unwrap() {
+    if (!complete || !nice || gift || giftPending.current) return;
+    giftPending.current = true;
+    try {
+      const { collectibles } = await import("@/northPole/collectible");
+      const newItems = collectibles.filter(item => !collection.includes(item.id));
+      const options = newItems.length > 0 ? newItems : collectibles;
+      const chosen = options[Math.floor(Math.random() * options.length)];
+      if (!chosen) return;
+      setGift(chosen);
+      const updated = [...new Set([...collection, chosen.id])];
+      setCollection(updated);
+      try { localStorage.setItem("shipmas.collection", JSON.stringify(updated)); } catch { /* Still available this session. */ }
+    } finally { giftPending.current = false; }
+  }
+
+  function closeChat() {
+    setChatOpen(false);
+    chatTalking.current = 0;
+  }
+
   function saveKey(value: string) {
     setApiKey(value || undefined);
     try {
@@ -217,6 +259,7 @@ export default function AuditExperience({ initialTarget }: { initialTarget?: str
 
   function newAudit() {
     setInput("");
+    setGift(null);
     setKeepsake(null);
     setCarolPlaying(false);
     reset();
@@ -226,7 +269,7 @@ export default function AuditExperience({ initialTarget }: { initialTarget?: str
 
   useEffect(() => {
     function paste(event: ClipboardEvent) {
-      if (keyOpen || beat !== "idle" || event.target instanceof HTMLInputElement) return;
+      if (keyOpen || chatOpen || shelf || beat !== "idle" || event.target instanceof HTMLInputElement || event.target instanceof HTMLTextAreaElement) return;
       const value = event.clipboardData?.getData("text").trim();
       if (value && parseTarget(value)) {
         event.preventDefault();
@@ -236,7 +279,7 @@ export default function AuditExperience({ initialTarget }: { initialTarget?: str
     }
     window.addEventListener("paste", paste);
     return () => window.removeEventListener("paste", paste);
-  }, [keyOpen, beat, submit]);
+  }, [keyOpen, chatOpen, shelf, beat, submit]);
 
   function toggleMuted() {
     setMuted((current) => !current);
@@ -244,10 +287,15 @@ export default function AuditExperience({ initialTarget }: { initialTarget?: str
 
   return (
     <main className={`site-shell ${complete ? "has-result" : ""} ${film ? "film-playing" : ""}`}>
-      <SantaStage sheet={hasEvidence ? sheet : null} frame={frame} advanceFrame={advanceFrame} />
+      <SantaStage sheet={hasEvidence ? sheet : null} frame={frame} advanceFrame={now => {
+        advanceFrame(now);
+        if (chatOpen) frame.current.talking = chatTalking.current;
+      }} />
       <header className="pole-header">
         <a className="pole-home" href="/"><Icon name="star" /> North Pole Post</a>
         <div className="pole-tools">
+          {!film && !waiting && collection.length > 0 && <button ref={shelfButton} type="button" className="talk-santa" onClick={() => void openShelf()}>Collection</button>}
+          {!film && !waiting && <button type="button" className="talk-santa" onClick={() => setChatOpen(true)}>Talk to Santa</button>}
           <button type="button" onClick={toggleMuted} aria-pressed={muted} aria-label={muted ? "Sound off" : "Sound on"}><Icon name={muted ? "muted" : "sound"} /></button>
           <button type="button" className="pole-key" aria-label="OpenAI key" onClick={() => setKeyOpen(true)}>
             <Icon name="key" />{(apiKey || serverKey) && <span className="status-dot active" />}
@@ -256,7 +304,7 @@ export default function AuditExperience({ initialTarget }: { initialTarget?: str
       </header>
       {complete ? (
         <div ref={resultRef} tabIndex={-1} className="result-focus">
-          <AuditCard audit={result} target={target || result.stats.username} onReplay={() => { setCarolPlaying(false); replay(); window.scrollTo(0,0); }} onReset={newAudit} />
+          <AuditCard audit={result} target={target || result.stats.username} onReplay={() => { setGift(null); setCarolPlaying(false); replay(); window.scrollTo(0,0); }} onReset={newAudit} />
 
         </div>
       ) : waiting || film ? (
@@ -285,15 +333,32 @@ export default function AuditExperience({ initialTarget }: { initialTarget?: str
           </form>
           {error && <p className="mail-error" role="alert">{error}</p>}
           <div className="examples">
-            <span>AI voice · Try</span>
+            <span>Try</span>
             {presets.map(preset => (
               <button type="button" key={preset} onClick={() => { setInput(preset); void submit(preset); }}>
                 {preset === "chaos-elf" ? "chaos-elf · demo" : preset}
               </button>
             ))}
           </div>
+          <p className="walk-hint">W A S D or arrows to walk</p>
         </section>
       )}
+      {complete && nice && (!gift ? (
+        <button type="button" className="unwrap-gift" data-open-present onClick={() => void unwrap()}>
+          <Icon name="gift" /> Unwrap present
+        </button>
+      ) : (
+        <aside className="gift-reveal" data-gift={gift.id} aria-live="polite">
+          <span className="gift-kicker">Collection · {collection.length} unlocked</span>
+          <h2>{gift.name}</h2>
+          <p>{gift.description}</p>
+          <small>Fictional collectible · No subscription or credit value</small>
+          <div className="gift-actions">
+            <CollectibleActions key={gift.id} gift={gift} />
+            <button type="button" className="quiet-button" onClick={() => setKeepsake("share")}>Get README badge</button>
+          </div>
+        </aside>
+      ))}
       {complete && hasEvidence && (
         <nav className="keepsakes" aria-label="Explore your verdict">
           {(Object.keys(keepsakes) as Keepsake[]).map(item => (
@@ -327,6 +392,7 @@ export default function AuditExperience({ initialTarget }: { initialTarget?: str
           {keepsake === "share" && (
             <>
               <div className="section-heading"><h2>North Pole Certificate</h2></div>
+              <ReadmeBadge target={target || result.stats.username} collectible={gift?.id} />
               <ShareBar audit={result} target={target || result.stats.username} />
             </>
           )}
@@ -337,6 +403,22 @@ export default function AuditExperience({ initialTarget }: { initialTarget?: str
           {Array.from({ length: 26 }, (_, index) => <i key={index} style={{ left: `${(index * 37 + 11) % 100}%`, animationDelay: `${(index % 11) * 0.21}s`, animationDuration: `${2.2 + (index % 6) * 0.25}s` }} />)}
         </div>
       )}
+      {shelf && <KeepsakeDialog item="collection" onClose={() => {
+        setShelf(null);
+        window.requestAnimationFrame(() => shelfButton.current?.focus());
+      }}>
+        <div className="section-heading"><h2>Your collection</h2></div>
+        <ul className="shelf">
+          {shelf.map(item => <li key={item.id}>
+            <h3>{item.name}</h3><p>{item.description}</p>
+            <CollectibleActions gift={item} />
+          </li>)}
+        </ul>
+        <small>Fictional collectibles with no credit or redemption value.</small>
+      </KeepsakeDialog>}
+      {chatOpen && <SantaChat apiKey={apiKey} muted={muted} onClose={closeChat}
+        onTalking={value => { chatTalking.current = value; }}
+        onAudit={value => { closeChat(); setGift(null); setInput(value); void submit(value); }} />}
       {keyOpen && <ApiKeyDialog sessionKey={apiKey ?? ""} serverKey={serverKey} onSave={saveKey} onClose={() => setKeyOpen(false)} />}
     </main>
   );

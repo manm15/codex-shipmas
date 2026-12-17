@@ -43,3 +43,11 @@ The score starts at 72. Descriptive subjects, tests and documentation add up to 
 Empty samples show no verdict. The two rehearsal elves use fixed scores of 12 and 94. On outages, `torvalds` and `openai` can use labelled snapshots. Cached samples exclude live PRs.
 
 The scene resolves from `src/santa/index.ts` when present. Restart and build after combining branches. The built-in Three.js North Pole scene runs from `src/northPole/index.ts` when that branch is absent. WebGL failure activates the paper illustration.
+
+## Desktop workshop and live badges
+
+Use WASD or the arrow keys to walk Santa around the village. Open **Talk to Santa** for typed or spoken turns. The browser microphone option depends on speech recognition support. Start a GitHub audit directly from the chat, or paste a handle or URL on the landing page.
+
+A nice verdict unlocks the sleigh present. Click the present or **Unwrap present**, then download the fictional keepsake as a GLB file. The local collection remembers unlocked designs in this browser. The collectible carries no subscription or credit value.
+
+Open **Certificate** and copy the README Markdown. Set `NEXT_PUBLIC_SHIPMAS_URL` to the app's public HTTPS origin at build time, or enter that address in the dialog. The badge endpoint recalculates the score from public activity after its cache expires. GitHub's image proxy controls when readers see the refreshed image. Private previews cannot serve embedded images to GitHub.

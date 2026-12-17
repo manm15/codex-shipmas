@@ -7,6 +7,7 @@ import { createLetter } from "./letter";
 import { createSleigh } from "./sleigh";
 import { createAtmosphere } from "./atmosphere";
 import { sampleFlight } from "./flight";
+import { createCollectible } from "./collectible";
 import { createProps } from "./props";
 import { createTitle } from "./title";
 
@@ -85,6 +86,13 @@ export function mountSanta(host: HTMLElement): Stage {
   const letter = createLetter();
   const village = createVillage();
   const sleigh = createSleigh();
+  const collectible = createCollectible();
+  const prize = new THREE.Group();
+  prize.position.set(.1, 1.36, .16);
+  prize.scale.setScalar(.93);
+  prize.add(collectible.group);
+  sleigh.present.add(prize);
+  let opening = 0;
   const rider = new THREE.Group();
   rider.add(santa.group, letter.group, sleigh.group);
   world.add(village.group, rider, atmosphere.group);
@@ -98,6 +106,11 @@ export function mountSanta(host: HTMLElement): Stage {
   let wave = 0, steering = 0, flyingNow = false, dragX: number | null = null;
   let hoverProp: string | null = null;
   const keys = new Set<string>();
+  const walkKeys = ["w", "a", "s", "d", "arrowup", "arrowleft", "arrowdown", "arrowright"];
+  const walk = new THREE.Vector2();
+  const direction = new THREE.Vector2();
+  let stride = 0, walkHeading = 0;
+  let canOpenGift = false;
   const pointer = new THREE.Vector2();
   const cursor = new THREE.Vector2();
   const look = new THREE.Vector3();
@@ -120,6 +133,11 @@ export function mountSanta(host: HTMLElement): Stage {
     if (flyingNow) {
       dragX = e.clientX;
       renderer.domElement.setPointerCapture(e.pointerId);
+    } else if (canOpenGift) {
+      ray.setFromCamera(cursor, camera);
+      if (ray.intersectObject(sleigh.present, true).length) {
+        document.querySelector<HTMLButtonElement>("[data-open-present]")?.click();
+      }
     } else if (lastIdle) {
       ray.setFromCamera(cursor, camera);
       if (ray.intersectObject(letter.group, true).length) {
@@ -131,11 +149,16 @@ export function mountSanta(host: HTMLElement): Stage {
   }
   function up() { pressed = false; dragX = null; }
   function keyDown(e: KeyboardEvent) {
-    if (!flyingNow || (e.key !== "ArrowLeft" && e.key !== "ArrowRight")) return;
+    if (e.altKey || e.ctrlKey || e.metaKey || document.querySelector("dialog[open]")) return;
+    const target = e.target;
+    if (target instanceof HTMLElement && target.closest("input,textarea,select,[contenteditable=true]")) return;
+    const key = e.key.toLowerCase();
+    if (!(flyingNow && (key === "arrowleft" || key === "arrowright")) &&
+        !(lastIdle && walkKeys.includes(key))) return;
     e.preventDefault();
-    keys.add(e.key);
+    keys.add(key);
   }
-  function keyUp(e: KeyboardEvent) { keys.delete(e.key); }
+  function keyUp(e: KeyboardEvent) { keys.delete(e.key.toLowerCase()); }
   function blur() { keys.clear(); up(); }
   function placeSlot() {
     foreground.remove(slot);
@@ -185,17 +208,33 @@ export function mountSanta(host: HTMLElement): Stage {
       wave = Math.max(0, wave - dt / 1.55);
       const isNice = sheet?.tier === "CERTIFIED_NICE" || sheet?.tier === "MOSTLY_NICE";
       flyingNow = beat === "nice" && t > .3;
-      if (!flyingNow) keys.clear();
-      const keyboard = Number(keys.has("ArrowRight")) - Number(keys.has("ArrowLeft"));
+      if (!idle && !flyingNow) keys.clear();
+      const keyboard = Number(keys.has("arrowright")) - Number(keys.has("arrowleft"));
+      direction.set(
+        Number(keys.has("arrowright") || keys.has("d")) - Number(keys.has("arrowleft") || keys.has("a")),
+        Number(keys.has("arrowdown") || keys.has("s")) - Number(keys.has("arrowup") || keys.has("w")),
+      );
+      const moving = idle && direction.lengthSq() > 0;
+      if (moving) {
+        direction.normalize().multiplyScalar(dt * 2.7);
+        walk.add(direction).clampScalar(-2.05, 2.05);
+        walkHeading = Math.atan2(direction.x, direction.y);
+      }
+      if (!idle) walk.lerp(direction.setScalar(0), step);
+      stride = damp(stride, moving ? 1 : 0, 10, dt);
+      if (!moving && stride < .15) walkHeading = 0;
       if (dragX === null) steering = damp(steering, keyboard, 6, dt);
       const progress = beat === "nice" ? THREE.MathUtils.clamp((t - .36) / .64, 0, 1)
         : beat === "result" && isNice ? 1 : 0;
       const flight = sampleFlight(progress, steering, reducedMotion);
-      rider.position.lerp(goal.set(flight.x, flight.y, flight.z), step);
+      rider.position.lerp(goal.set(flight.x + walk.x, flight.y, flight.z + walk.y), step);
       rider.position.y += reducedMotion ? 0 : .008 * progress * Math.sin(seconds * 3.3);
       rider.rotation.set(
         damp(rider.rotation.x, flight.pitch, 6, dt),
-        damp(rider.rotation.y, (idle ? px * .15 : 0) + flight.yaw, 6, dt),
+        rider.rotation.y + step * Math.atan2(
+          Math.sin((idle ? walkHeading + px * .15 : flight.yaw) - rider.rotation.y),
+          Math.cos((idle ? walkHeading + px * .15 : flight.yaw) - rider.rotation.y),
+        ),
         damp(rider.rotation.z, flight.roll, 6, dt),
       );
       const stamp = beat === "nice" || beat === "naughty";
@@ -208,7 +247,8 @@ export function mountSanta(host: HTMLElement): Stage {
       const onPaper = THREE.MathUtils.lerp(wideShot, closeUp, reducedMotion ? 0 : close);
       const distance = THREE.MathUtils.lerp(onPaper, Math.max(11.1, 8.3 / camera.aspect), flying);
       const focusY = beat === "laugh" ? 3.16 : idle ? 2.78 : 2.42 - flying * .32 + (beat === "result" && width <= 800 ? 1.65 : 0);
-      const resultShift = beat === "result" && width > 800 ? -distance * .13 * camera.aspect : 0;
+      const offsetScene = width > 800 && (beat === "result" || !!document.querySelector("[data-santa-chat][open]"));
+      const resultShift = offsetScene ? -distance * .13 * camera.aspect : 0;
       if (!camera.position.z) {
         camera.position.set(0, 3.25, distance);
         look.set(0, focusY, 0);
@@ -226,15 +266,22 @@ export function mountSanta(host: HTMLElement): Stage {
       camera.rotateZ(-flight.roll * .28);
       atmosphere.update(camera, seconds, flight.intensity, reducedMotion);
       village.update(reducedMotion ? 0 : seconds);
-      santa.update(frame, pointer, wave, flying);
+      santa.update(frame, pointer, wave, flying, stride);
       letter.update(frame, sheet);
       const tuck = beat === "nice" ? smoothstep(t, .35, .53)
         : beat === "naughty" ? smoothstep(t, .2, .37) * (1 - smoothstep(t, .77, .9))
         : progress;
       letter.group.position.y = 2 - tuck * 1.2;
       letter.group.scale.setScalar(1 - tuck);
-      letter.group.visible = tuck < .995;
-      sleigh.update(frame, sheet);
+      letter.group.visible = tuck < .995 && (!idle || stride < .3 && Math.abs(walkHeading) < .3);
+      const giftId = beat === "result" && isNice
+        ? document.querySelector<HTMLElement>("[data-gift]")?.dataset.gift ?? null
+        : null;
+      opening = giftId ? Math.min(1, opening + dt * 1.65) : 0;
+      const unfold = reducedMotion && giftId ? 1 : smoothstep(opening, 0, 1);
+      canOpenGift = beat === "result" && isNice && !giftId;
+      sleigh.update(frame, sheet, unfold);
+      collectible.update(giftId, unfold, seconds, reducedMotion);
       renderer.clear();
       renderer.render(world, camera);
       if (idle) {

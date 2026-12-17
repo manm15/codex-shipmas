@@ -119,11 +119,12 @@ export function createSleigh() {
   function parcel(paper: Finish, lid: Finish, ribbon: Finish) {
     const wrap = part();
     wrap.box(paper, 1.36, 1.02, 1.08);
-    wrap.box(lid, 1.45, .24, 1.17, 0, .42);
-    wrap.box(ribbon, .25, 1.08, 1.1);
-    wrap.box(ribbon, 1.39, 1.07, .22);
-    wrap.box(ribbon, .25, .26, 1.19, 0, .42);
-    wrap.box(ribbon, 1.47, .27, .22, 0, .42);
+    const top = part();
+    top.box(lid, 1.45, .24, 1.17, 0, .42);
+    wrap.box(ribbon, .25, .8, 1.1, 0, -.12);
+    wrap.box(ribbon, 1.39, .8, .22, 0, -.12);
+    top.box(ribbon, .25, .26, 1.19, 0, .42);
+    top.box(ribbon, 1.47, .27, .22, 0, .42);
     const bow = part();
     for (const s of [-1, 1]) {
       wrap.star(silk, 4, .107, s * .42, -.08, .54);
@@ -138,8 +139,10 @@ export function createSleigh() {
     const box = wrap.build();
     const knot = bow.build();
     knot.position.y = .54;
-    box.add(knot);
-    return { box, knot };
+    const cover = top.build();
+    cover.add(knot);
+    box.add(cover);
+    return { box, knot, cover };
   }
 
   const stack = parcel(pine, jade, gold).box;
@@ -152,10 +155,10 @@ export function createSleigh() {
   small.rotation.set(.08, .15, -.13);
   sleigh.add(stack, small);
 
-  const { box, knot } = parcel(pine, jade, gold);
+  const { box, knot, cover } = parcel(pine, jade, gold);
   group.add(sleigh, box);
 
-  function update(frame: Frame, sheet: Sheet | null) {
+  function update(frame: Frame, sheet: Sheet | null, opening = 0) {
     const { beat, reducedMotion } = frame;
     const nice = beat === "nice" || (beat === "result" &&
       (sheet?.tier === "CERTIFIED_NICE" || sheet?.tier === "MOSTLY_NICE"));
@@ -164,6 +167,8 @@ export function createSleigh() {
     group.visible = nice ? t > .29 : beat === "naughty" && t > .28 && t < .79;
     if (!group.visible) return;
     sleigh.visible = nice;
+    cover.position.set(opening * .93, opening * .69, -opening * .38);
+    cover.rotation.set(-opening * .75, opening * .22, -opening * .62);
     if (nice) {
       const rise = ease(.29, .43);
       const delivery = ease(.58, .88);
@@ -187,5 +192,5 @@ export function createSleigh() {
     }
   }
 
-  return { group, update };
+  return { group, present: box, update };
 }
