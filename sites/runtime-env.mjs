@@ -29,3 +29,26 @@ export async function fetch(input, init) {
     throw error;
   }
 }
+
+// Some Sites runtimes lack AbortSignal.any or omit the request signal.
+export const AbortSignal = {
+  timeout(ms) {
+    if (typeof globalThis.AbortSignal?.timeout === "function") return globalThis.AbortSignal.timeout(ms);
+    const controller = new AbortController();
+    setTimeout(() => controller.abort(new DOMException("Request timed out", "TimeoutError")), ms);
+    return controller.signal;
+  },
+  any(values) {
+    const signals = values.filter(signal => signal && typeof signal.addEventListener === "function");
+    if (typeof globalThis.AbortSignal?.any === "function") return globalThis.AbortSignal.any(signals);
+    const controller = new AbortController();
+    const abort = (event) => {
+      for (const signal of signals) signal.removeEventListener("abort", abort);
+      controller.abort(event.target.reason);
+    };
+    const closed = signals.find(signal => signal.aborted);
+    if (closed) controller.abort(closed.reason);
+    else for (const signal of signals) signal.addEventListener("abort", abort, { once: true });
+    return controller.signal;
+  },
+};
