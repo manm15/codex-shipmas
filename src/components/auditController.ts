@@ -12,7 +12,7 @@ import { makeSheet } from "@/lib/sheet";
 type Beat = Frame["beat"];
 const duration: Record<Beat, number> = {
   idle: 6000, waiting: 1400, read: 5200, laugh: 2000,
-  naughty: 4000, nice: 6000, result: 6000,
+  naughty: 4000, nice: 8400, result: 6000,
 };
 
 function isNice(tier: Sheet["tier"]) {

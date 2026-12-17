@@ -5,7 +5,9 @@ import { createSanta } from "./santa";
 import { createVillage } from "./village";
 import { createLetter } from "./letter";
 import { createSleigh } from "./sleigh";
-import { certificate } from "./parchment";
+import { createAtmosphere } from "./atmosphere";
+import { sampleFlight } from "./flight";
+import { createProps } from "./props";
 import { createTitle } from "./title";
 
 const { smoothstep, damp } = THREE.MathUtils;
@@ -16,62 +18,6 @@ function lighting(scene: THREE.Scene) {
   const rim = new THREE.DirectionalLight(0xaccfff, 2);
   rim.position.set(5, 4, -4);
   scene.add(new THREE.HemisphereLight(0xfff5ff, 0xa5b6e5, 1.55), key, rim);
-}
-
-function snowfall() {
-  const geometry = new THREE.BufferGeometry();
-  const seeds = new Float32Array(1300 * 3);
-  for (let i = 0; i < seeds.length; i += 3) {
-    seeds[i] = Math.random() * 28 - 14;
-    seeds[i+1] = Math.random() * 18;
-    seeds[i+2] = Math.random() * 23 - 16;
-  }
-  geometry.setAttribute("position", new THREE.BufferAttribute(seeds, 3));
-  const material = new THREE.ShaderMaterial({
-    transparent: true, depthWrite: false,
-    uniforms: { clock: { value: 0 }, density: { value: 1 } },
-    vertexShader: `
-      uniform float clock, density;
-      void main() {
-        vec3 p = position;
-        p.y = mod(p.y-clock*(0.45+0.3*fract(p.x)),18.)-1.;
-        p.x += sin(clock*0.8+p.z)*0.32;
-        vec4 view=modelViewMatrix*vec4(p,1.);
-        gl_Position=projectionMatrix*view;
-        gl_PointSize=clamp(density*29./max(1.,-view.z),1.,10.);
-      }`,
-    fragmentShader: `
-      void main(){
-        float d=length(gl_PointCoord-.5);
-        gl_FragColor=vec4(.88,.96,1.,.82*(1.-smoothstep(.18,.5,d)));
-      }`,
-  });
-  const points = new THREE.Points(geometry, material);
-  points.frustumCulled = false;
-  return points;
-}
-
-function skyDome() {
-  return new THREE.Mesh(new THREE.SphereGeometry(68, 48, 32), new THREE.ShaderMaterial({
-    depthWrite: false, side: THREE.BackSide,
-    vertexShader: `varying vec3 direction;
-      void main() {
-        direction=position;
-        gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);
-      }`,
-    fragmentShader: `varying vec3 direction;
-      void main() {
-        vec3 d=normalize(direction);
-        float t=smoothstep(-.14,.28,d.y);
-        vec3 sky=mix(vec3(.39,.63,.82),vec3(.028,.073,.205),t);
-        float arc = sin(d.x*8.+.6)*.035 + .15;
-        sky+=vec3(.012,.15,.115)*exp(-abs(d.y-arc)*25.)*smoothstep(.02,.26,abs(d.x));
-        vec2 uv=d.xy*145.;
-        float star=fract(sin(dot(floor(uv),vec2(127.1,311.7)))*43758.5);
-        sky+=step(.962,star)*(1.-smoothstep(.02,.18,length(fract(uv)-.5)))*.8;
-        gl_FragColor=vec4(sky,1.);
-      }`,
-  }));
 }
 
 function release(root: THREE.Object3D) {
@@ -134,44 +80,63 @@ export function mountSanta(host: HTMLElement): Stage {
   const camera = new THREE.PerspectiveCamera(38, 1, .08, 90);
   const overlay = new THREE.OrthographicCamera(-1, 1, 1, -1, .1, 2500);
   overlay.position.z = 1200;
-  const sky = skyDome();
-  const flakes = snowfall();
+  const atmosphere = createAtmosphere();
   const santa = createSanta();
   const letter = createLetter();
   const village = createVillage();
   const sleigh = createSleigh();
   const rider = new THREE.Group();
   rider.add(santa.group, letter.group, sleigh.group);
-  world.add(village.group, rider, sky, flakes);
+  world.add(village.group, rider, atmosphere.group);
   const title = createTitle();
   foreground.add(title);
   let slot = new THREE.Group();
-  let scroll: THREE.Group | undefined;
-  let report: HTMLElement | null = null;
-  const reportSize = new THREE.Vector2();
-  let width = 0, height = 0, last = 0, lift = 0, lastIdle = false;
+  const keepsakes = createProps();
+  foreground.add(keepsakes.group);
+  keepsakes.group.visible = false;
+  let width = 0, height = 0, last = 0, lastIdle = false;
+  let wave = 0, steering = 0, flyingNow = false, dragX: number | null = null;
+  let hoverProp: string | null = null;
+  const keys = new Set<string>();
   const pointer = new THREE.Vector2();
   const cursor = new THREE.Vector2();
   const look = new THREE.Vector3();
+  const goal = new THREE.Vector3();
   let sheet: Sheet | null = null;
-  let pressed = false, hover = false, spin = 0;
+  let pressed = false, hover = false;
   function move(e: PointerEvent) {
     cursor.set(2 * e.clientX / width - 1, 1 - 2 * e.clientY / height);
-    hover = e.target instanceof Element && !!e.target.closest(".check-button");
+    const target = e.target instanceof Element ? e.target : null;
+    hover = !!target?.closest(".check-button");
+    hoverProp = target?.closest<HTMLElement>("[data-keep]")?.dataset.keep ?? null;
+    if (dragX !== null && flyingNow) steering = THREE.MathUtils.clamp((e.clientX - dragX) / 80, -1, 1);
   }
   const ray = new THREE.Raycaster();
+  function greet() { wave = 1; }
   function press(e: PointerEvent) {
     move(e);
-    if (lastIdle && e.target === renderer.domElement) {
+    pressed = true;
+    if (e.target !== renderer.domElement) return;
+    if (flyingNow) {
+      dragX = e.clientX;
+      renderer.domElement.setPointerCapture(e.pointerId);
+    } else if (lastIdle) {
       ray.setFromCamera(cursor, camera);
       if (ray.intersectObject(letter.group, true).length) {
         document.getElementById("audit-target")?.focus({ preventScroll: true });
+      } else if (ray.intersectObject(santa.group, true).length) {
+        greet();
       }
     }
-    pressed = true;
-    if (e.target === renderer.domElement) spin = Math.sign(cursor.x || 1) * .35;
   }
-  function up() { pressed = false; }
+  function up() { pressed = false; dragX = null; }
+  function keyDown(e: KeyboardEvent) {
+    if (!flyingNow || (e.key !== "ArrowLeft" && e.key !== "ArrowRight")) return;
+    e.preventDefault();
+    keys.add(e.key);
+  }
+  function keyUp(e: KeyboardEvent) { keys.delete(e.key); }
+  function blur() { keys.clear(); up(); }
   function placeSlot() {
     foreground.remove(slot);
     release(slot);
@@ -185,7 +150,7 @@ export function mountSanta(host: HTMLElement): Stage {
     camera.updateProjectionMatrix();
     renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.6, Math.sqrt(2300000 / (width * height))));
     renderer.setSize(width, height);
-    flakes.material.uniforms.density.value = renderer.getPixelRatio();
+    atmosphere.resize(renderer.getPixelRatio());
     Object.assign(overlay, { left: -width / 2, right: width / 2, top: height / 2, bottom: -height / 2 });
     overlay.updateProjectionMatrix();
     title.scale.setScalar(Math.min(width * .83, height * .89, 890));
@@ -199,6 +164,10 @@ export function mountSanta(host: HTMLElement): Stage {
   window.addEventListener("pointerdown", press);
   window.addEventListener("pointerup", up);
   window.addEventListener("pointercancel", up);
+  window.addEventListener("shipmas:wave", greet);
+  window.addEventListener("keydown", keyDown);
+  window.addEventListener("keyup", keyUp);
+  window.addEventListener("blur", blur);
   return {
     setSheet(value) { sheet = value; },
     render(frame) {
@@ -207,60 +176,61 @@ export function mountSanta(host: HTMLElement): Stage {
       last = seconds;
       const idle = beat === "idle";
       if (idle && (!lastIdle || !slot.children.length)) placeSlot();
-      if (beat === "result" && !report?.isConnected) report = document.querySelector(".result-focus");
-      if (beat !== "result") report = null;
-      if (report) {
-        const rect = report.getBoundingClientRect();
-        if (!scroll || rect.width !== reportSize.x || rect.height !== reportSize.y) {
-          if (scroll) {
-            foreground.remove(scroll);
-            release(scroll);
-          }
-          scroll = certificate(rect.width, rect.height);
-          foreground.add(scroll);
-          reportSize.set(rect.width, rect.height);
-        }
-        scroll.position.set(rect.left + (rect.width - width) / 2, (height - rect.height) / 2 - rect.top, 0);
-      }
-      if (scroll) scroll.visible = !!report;
       slot.visible = title.visible = idle;
       lastIdle = idle;
       const step = reducedMotion ? 1 : 1 - Math.exp(-4.8 * dt);
       pointer.lerp(cursor, step);
       const px = reducedMotion ? 0 : pointer.x;
       const py = reducedMotion ? 0 : pointer.y;
-      spin = damp(spin, 0, 3, dt);
+      wave = Math.max(0, wave - dt / 1.55);
       const isNice = sheet?.tier === "CERTIFIED_NICE" || sheet?.tier === "MOSTLY_NICE";
-      const airborne = beat === "nice" ? smoothstep(t, .36, .75) : beat === "result" && isNice ? 1 : 0;
-      lift = THREE.MathUtils.lerp(lift, airborne * 5, step);
-      rider.position.y = lift + (reducedMotion ? 0 : airborne * Math.sin(seconds * 2) * .11);
-      rider.rotation.y = (idle ? px * .16 : 0) + (reducedMotion ? 0 : spin) + airborne * .26;
+      flyingNow = beat === "nice" && t > .3;
+      if (!flyingNow) keys.clear();
+      const keyboard = Number(keys.has("ArrowRight")) - Number(keys.has("ArrowLeft"));
+      if (dragX === null) steering = damp(steering, keyboard, 6, dt);
+      const progress = beat === "nice" ? THREE.MathUtils.clamp((t - .36) / .64, 0, 1)
+        : beat === "result" && isNice ? 1 : 0;
+      const flight = sampleFlight(progress, steering, reducedMotion);
+      rider.position.lerp(goal.set(flight.x, flight.y, flight.z), step);
+      rider.position.y += reducedMotion ? 0 : .008 * progress * Math.sin(seconds * 3.3);
+      rider.rotation.set(
+        damp(rider.rotation.x, flight.pitch, 6, dt),
+        damp(rider.rotation.y, (idle ? px * .15 : 0) + flight.yaw, 6, dt),
+        damp(rider.rotation.z, flight.roll, 6, dt),
+      );
       const stamp = beat === "nice" || beat === "naughty";
       const movie = beat === "read" || beat === "waiting" || beat === "laugh" || stamp;
       const close = beat === "read" ? smoothstep(t, .08, .29) * (1 - smoothstep(t, .67, .96)) : 0;
-      const flying = beat === "nice" ? smoothstep(t, .18, .45) : airborne;
+      const flying = beat === "nice" ? smoothstep(t, .18, .45) : progress;
       const baseDistance = idle ? 10.9 : movie ? 8.7 : 9.8;
       const wideShot = Math.max(baseDistance, 5.25 / camera.aspect);
       const closeUp = Math.max(4.6, 1.7 + 3.7 / camera.aspect);
       const onPaper = THREE.MathUtils.lerp(wideShot, closeUp, reducedMotion ? 0 : close);
       const distance = THREE.MathUtils.lerp(onPaper, Math.max(11.1, 8.3 / camera.aspect), flying);
-      const focusY = beat === "laugh" ? 3.16 : idle ? 2.78 : 2.42 - flying * .32;
+      const focusY = beat === "laugh" ? 3.16 : idle ? 2.78 : 2.42 - flying * .32 + (beat === "result" && width <= 800 ? 1.65 : 0);
       const resultShift = beat === "result" && width > 800 ? -distance * .13 * camera.aspect : 0;
       if (!camera.position.z) {
         camera.position.set(0, 3.25, distance);
         look.set(0, focusY, 0);
       }
-      camera.position.lerp(new THREE.Vector3(px * .57 + airborne * 1.65 + resultShift, 3.25 + py * .3 + lift - close * .94, distance), step);
-      look.lerp(new THREE.Vector3(resultShift, focusY + lift - close * .46, close * 1.5), step);
+      const chase = flight.intensity * (reducedMotion ? 0 : 1);
+      camera.position.lerp(goal.set(
+        rider.position.x + px * .57 + progress * 1.55 + resultShift + 3.9 * chase * Math.sin(progress * 5.8),
+        3.25 + py * .3 + rider.position.y - close * .94 + chase * 1.15,
+        rider.position.z + distance + chase,
+      ), step);
+      look.lerp(goal.set(
+        rider.position.x + resultShift, focusY + rider.position.y - close * .46, rider.position.z + close * 1.5,
+      ), step);
       camera.lookAt(look);
-      sky.position.copy(camera.position);
-      flakes.material.uniforms.clock.value = reducedMotion ? 0 : seconds;
+      camera.rotateZ(-flight.roll * .28);
+      atmosphere.update(camera, seconds, flight.intensity, reducedMotion);
       village.update(reducedMotion ? 0 : seconds);
-      santa.update(frame, pointer);
+      santa.update(frame, pointer, wave, flying);
       letter.update(frame, sheet);
       const tuck = beat === "nice" ? smoothstep(t, .35, .53)
         : beat === "naughty" ? smoothstep(t, .2, .37) * (1 - smoothstep(t, .77, .9))
-        : airborne;
+        : progress;
       letter.group.position.y = 2 - tuck * 1.2;
       letter.group.scale.setScalar(1 - tuck);
       letter.group.visible = tuck < .995;
@@ -272,7 +242,17 @@ export function mountSanta(host: HTMLElement): Stage {
         const key = slot.getObjectByName("send");
         if (key) key.position.y = damp(key.position.y, hover ? pressed ? -3 : 3 : 0, 15, dt);
       }
-      if (idle || report) {
+      const dock = beat === "result" ? document.querySelector(".keepsakes") : null;
+      keepsakes.group.visible = !!dock;
+      if (dock) {
+        const bounds = dock.getBoundingClientRect();
+        keepsakes.group.position.set(bounds.left + bounds.width / 2 - width / 2, height / 2 - bounds.top - 45, 0);
+        keepsakes.group.scale.setScalar(bounds.width / 390);
+        const focused = dock.contains(document.activeElement)
+          ? (document.activeElement as HTMLElement).dataset.keep ?? null : null;
+        keepsakes.update(seconds, hoverProp ?? focused, reducedMotion);
+      }
+      if (idle || dock) {
         renderer.clearDepth();
         renderer.render(foreground, overlay);
       }
@@ -283,6 +263,10 @@ export function mountSanta(host: HTMLElement): Stage {
       window.removeEventListener("pointerdown", press);
       window.removeEventListener("pointerup", up);
       window.removeEventListener("pointercancel", up);
+      window.removeEventListener("shipmas:wave", greet);
+      window.removeEventListener("keydown", keyDown);
+      window.removeEventListener("keyup", keyUp);
+      window.removeEventListener("blur", blur);
       release(world);
       release(foreground);
       renderer.dispose();

@@ -89,6 +89,9 @@ function ApiKeyDialog({ sessionKey, serverKey, onSave, onClose }: {
   );
 }
 
+type Keepsake = "evidence" | "carol" | "share";
+const keepsakes = { evidence: "Audit book", carol: "Carol bell", share: "Certificate" } satisfies Record<Keepsake, string>;
+
 function AuditCard({ audit, target, onReplay, onReset }: {
   audit: AuditResponse;
   target: string;
@@ -115,20 +118,7 @@ function AuditCard({ audit, target, onReplay, onReset }: {
       {hasEvidence && <span className="verdict-stamp">{stamps[audit.tier]}</span>}
       <h1>{hasEvidence ? audit.headline : "No verdict yet"}</h1>
       <p className="verdict-summary">{audit.verdictSummary}</p>
-      {hasEvidence && (
-        <>
-          <div className="verdict-meter">
-            <div className="meter-label"><span>Naughty</span><strong>{audit.score}<span> / 100</span></strong><span>Nice</span></div>
-            <div className="meter-track" role="meter" aria-label="Niceness score" aria-valuemin={0} aria-valuemax={100} aria-valuenow={audit.score}>
-              <span style={{ left: `${audit.score}%` }} />
-            </div>
-          </div>
-          <div className="gift-panel">
-            <Icon name="gift" />
-            <div><span className="eyebrow">{nice ? "Santa’s gift" : "Coal prescription"}</span><p>{audit.gift}</p></div>
-          </div>
-        </>
-      )}
+      {hasEvidence && <p className="verdict-score"><strong>{audit.score}</strong> / 100</p>}
       <div className="result-actions">
         <button type="button" className="primary-button" onClick={onReset}>Audit another <Icon name="arrow" /></button>
         {hasEvidence && <button type="button" className="quiet-button" onClick={onReplay}>Replay the film</button>}
@@ -137,9 +127,9 @@ function AuditCard({ audit, target, onReplay, onReset }: {
   );
 }
 
-function EvidenceLog({ rows, inFilm = false }: { rows: Row[]; inFilm?: boolean }) {
+function EvidenceLog({ rows }: { rows: Row[] }) {
   return (
-    <details className={`evidence-log ${inFilm ? "film-evidence" : ""}`}>
+    <details className="evidence-log">
       <summary>Read the audit roll <span>{rows.length} entries</span></summary>
       <ul>
         {rows.map((row, index) => (
@@ -154,11 +144,33 @@ function EvidenceLog({ rows, inFilm = false }: { rows: Row[]; inFilm?: boolean }
   );
 }
 
+function KeepsakeDialog({ item, onClose, children }: {
+  item: Keepsake;
+  onClose: () => void;
+  children: React.ReactNode;
+}) {
+  const dialog = useRef<HTMLDialogElement>(null);
+  useEffect(() => { dialog.current?.showModal(); }, []);
+  return (
+    <dialog ref={dialog} className="keepsake-dialog" onClose={onClose} aria-label={keepsakes[item]}>
+      <button className="close-key" type="button" onClick={onClose} aria-label="Close keepsake">×</button>
+      {children}
+    </dialog>
+  );
+}
+
 export default function AuditExperience({ initialTarget }: { initialTarget?: string }) {
   const [input, setInput] = useState(initialTarget ?? "");
   const [apiKey, setApiKey] = useState<string>();
   const [serverKey, setServerKey] = useState(false);
   const [keyOpen, setKeyOpen] = useState(false);
+  const [keepsake, setKeepsake] = useState<Keepsake | null>(null);
+  const activeKeepsake = useRef<HTMLButtonElement | null>(null);
+  function closeKeepsake() {
+    setKeepsake(null);
+    setCarolPlaying(false);
+    window.requestAnimationFrame(() => activeKeepsake.current?.focus());
+  }
   const [muted, setMuted] = useState(false);
   const [loadingStep, setLoadingStep] = useState(0);
   const [carolPlaying, setCarolPlaying] = useState(false);
@@ -203,6 +215,7 @@ export default function AuditExperience({ initialTarget }: { initialTarget?: str
 
   function newAudit() {
     setInput("");
+    setKeepsake(null);
     setCarolPlaying(false);
     reset();
     window.scrollTo(0,0);
@@ -242,16 +255,18 @@ export default function AuditExperience({ initialTarget }: { initialTarget?: str
       {complete ? (
         <div ref={resultRef} tabIndex={-1} className="result-focus">
           <AuditCard audit={result} target={target || result.stats.username} onReplay={() => { setCarolPlaying(false); replay(); window.scrollTo(0,0); }} onReset={newAudit} />
-          {hasEvidence && <a className="more-link" href="#details">Hear your carol &amp; see the evidence ↓</a>}
+
         </div>
       ) : waiting || film ? (
         <section className="cinema" aria-label="Santa’s workshop">
           <p role="status" aria-live="polite">{waiting ? auditSteps[loadingStep] : caption}</p>
           {film && <button type="button" onClick={skip}>Skip film <Icon name="arrow" /></button>}
+          {beat === "nice" && <small className="steer-hint">Steer with ← → or drag</small>}
         </section>
       ) : (
         <section className="mail" aria-label="GitHub audit">
           <h1>Git Naughty or Nice?</h1>
+          <button className="wave-santa" type="button" onClick={() => window.dispatchEvent(new Event("shipmas:wave"))}>Wave to Santa <span aria-hidden="true">✦</span></button>
           <form className="search-form" onSubmit={event => { event.preventDefault(); void submit(input); }}>
             <label htmlFor="audit-target" className="sr-only">GitHub handle or repository</label>
             <Icon name="github" />
@@ -278,23 +293,42 @@ export default function AuditExperience({ initialTarget }: { initialTarget?: str
         </section>
       )}
       {complete && hasEvidence && (
-        <section id="details" className="result-details" aria-label="Audit details">
-          <div className="result-receipts">
-            <div className="section-heading"><span className="eyebrow">Evidence</span><h2>Santa’s receipts</h2></div>
-            <ul className="receipts-list">
-              {result.receipts.map((receipt, index) => (
-                <li key={`${receipt.label}-${index}`} data-kind={receipt.kind}>
-                  <span className="receipt-label">{receipt.label}</span><strong>{receipt.value}</strong><p>{receipt.roast}</p>
-                </li>
-              ))}
-            </ul>
-            {sheet && sheet.rows.length > 0 && <EvidenceLog rows={sheet.rows} />}
-          </div>
-          <div className="result-extras">
-            <CarolPlayer carol={result.carol} apiKey={apiKey} muted={muted} onToggleMuted={toggleMuted} onPlayingChange={setCarolPlaying} />
-            <ShareBar audit={result} target={target || result.stats.username} />
-          </div>
-        </section>
+        <nav className="keepsakes" aria-label="Explore your verdict">
+          {(Object.keys(keepsakes) as Keepsake[]).map(item => (
+            <button type="button" data-keep={item} key={item} onClick={event => {
+              activeKeepsake.current = event.currentTarget;
+              setKeepsake(item);
+            }}><span>{keepsakes[item]}</span></button>
+          ))}
+        </nav>
+      )}
+      {complete && hasEvidence && keepsake && (
+        <KeepsakeDialog item={keepsake} onClose={closeKeepsake}>
+          {keepsake === "evidence" && (
+            <>
+              <div className="section-heading"><span className="eyebrow">{target}</span><h2>Santa’s audit book</h2></div>
+              <p className="book-gift"><strong>{nice ? "Santa’s gift" : "Coal prescription"}</strong> · {result.gift}</p>
+              <ul className="receipts-list">
+                {result.receipts.map(receipt => (
+                  <li key={receipt.label} data-kind={receipt.kind}>
+                    <span className="receipt-label">{receipt.label}</span><strong>{receipt.value}</strong><p>{receipt.roast}</p>
+                  </li>
+                ))}
+              </ul>
+              {sheet && sheet.rows.length > 0 && <EvidenceLog rows={sheet.rows} />}
+            </>
+          )}
+          {keepsake === "carol" && (
+            <CarolPlayer carol={result.carol} apiKey={apiKey} muted={muted}
+              onToggleMuted={toggleMuted} onPlayingChange={setCarolPlaying} />
+          )}
+          {keepsake === "share" && (
+            <>
+              <div className="section-heading"><h2>North Pole Certificate</h2></div>
+              <ShareBar audit={result} target={target || result.stats.username} />
+            </>
+          )}
+        </KeepsakeDialog>
       )}
       {carolPlaying && (
         <div key={nice ? "confetti" : "coal"} className={`effects ${nice ? "confetti" : "coal"}`} aria-hidden="true">
