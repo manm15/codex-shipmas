@@ -1,3 +1,4 @@
+import sharedProfiles from "./shared-profile-snapshots.json";
 import { metrics } from "../lib/metrics";
 import type { GitStats } from "../lib/types";
 export function statsFor(
@@ -116,6 +117,11 @@ const fixtures: Record<string, [string, string[], number]> = {
 };
 export function preset(slug: string) {
   const id = slug.toLowerCase();
+  // Public, author-scoped GitHub samples captured on 2026-12-17 for shared demo links.
+  if (Object.hasOwn(sharedProfiles, id)) {
+    const { username, sampleCommits, ...profile } = sharedProfiles[id as keyof typeof sharedProfiles];
+    return { ...statsFor(username, sampleCommits, true), ...profile };
+  }
   if (Object.hasOwn(snapshots, id)) {
     const { commits, repo, language, ...profile } = snapshots[id];
     return {

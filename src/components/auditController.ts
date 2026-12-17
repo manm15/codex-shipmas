@@ -201,7 +201,7 @@ export function useAuditController({ initialTarget, apiKey, muted }: {
     film.current = nextSheet;
     setResult(audit);
     setSheet(nextSheet);
-    begin(audit.stats.commitsAnalysed ? "read" : "result", performance.now(), gesture);
+    begin(audit.stats.commitsAnalysed ? "read" : "result", performance.now(), gesture || !!audio.current);
   }, [begin, unlock]);
 
   useEffect(() => {
@@ -228,6 +228,6 @@ export function useAuditController({ initialTarget, apiKey, muted }: {
     target, result, sheet, beat, caption, error, frame, advanceFrame,
     submit: (input: string) => run(input, true),
     skip: () => { if (film.current) begin("result"); },
-    replay, reset,
+    replay, reset, unlockSound: unlock,
   };
 }

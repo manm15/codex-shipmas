@@ -13,6 +13,8 @@ const cueClips = new Map([
   ["Ho, ho, ho! Now, let’s see who made the nice list.", "preview"],
   ["Ho, ho, ho!", "laugh"],
   ["“wip”", "chaos-reading"],
+  ["“Clarify the Shipmas sample submission…”", "andytyler-reading"],
+  ["“Import the RoBots source snapshot”", "analysttom-reading"],
   ["“Add tests for sleigh brakes”", "nice-reading"],
   ["@chaos-elf is naughty! No presents this year!", "chaos-verdict"],
   ["@kind-elf is on the nice list! Hop in. This one’s for you!", "nice-verdict"],
@@ -26,7 +28,18 @@ async function speech(request) {
     audio.headers.set("X-Shipmas-Audio", "recorded-openai");
     return audio;
   }
-  return tts(request);
+  const live = await tts(request);
+  if (!request.headers.has("x-openai-api-key") && !live.headers.get("content-type")?.startsWith("audio/") &&
+      request.headers.get("x-santa-cue") === "verdict" && typeof phrase === "string") {
+    const name = /^(?:Nice!|@[^ ]+ is on the nice list!)/i.test(phrase) ? "generic-nice"
+      : /^(?:Naughty!|@[^ ]+ is naughty!)/i.test(phrase) ? "generic-naughty" : null;
+    if (name) {
+      const audio = asset("/voice/" + name + ".mp3", "GET");
+      audio.headers.set("X-Shipmas-Audio", "recorded-openai");
+      return audio;
+    }
+  }
+  return live;
 }
 
 const posts = new Map([["/api/audit", audit], ["/api/chat", chat], ["/api/pulls", pulls], ["/api/tts", speech]]);
@@ -43,6 +56,24 @@ function asset(path, method) {
       "Content-Type": file.type,
       "Cache-Control": path.startsWith("/assets/") ? "public, max-age=31536000, immutable" : "public, max-age=3600",
       "X-Content-Type-Options": "nosniff",
+    },
+  });
+}
+
+function previewAudio(request) {
+  const path = "/voice/preview.mp3";
+  const range = /^bytes=(\d+)-(\d*)$/.exec(request.headers.get("Range") ?? "");
+  if (!range || request.method !== "GET") return asset(path, request.method);
+  const bytes = decodeBase64(assets[path].data);
+  const first = Number(range[1]);
+  const last = range[2] ? Math.min(bytes.length - 1, Number(range[2])) : bytes.length - 1;
+  if (first > last) return new Response(null, { status: 416, headers: { "Content-Range": `bytes */${bytes.length}` } });
+  return new Response(bytes.subarray(first, last + 1), {
+    status: 206, headers: {
+      "Content-Type": "audio/mpeg",
+      "Accept-Ranges": "bytes",
+      "Content-Range": `bytes ${first}-${last}/${bytes.length}`,
+      "Content-Length": String(last - first + 1),
     },
   });
 }
@@ -73,6 +104,7 @@ export default {
     const path = url.pathname;
     const method = req.method;
     const read = method === "GET" || method === "HEAD";
+    if (read && path === "/api/voice-preview") return previewAudio(req);
     if (posts.has(path)) return method === "POST" ? posts.get(path)(req)
       : new Response(null, { status: 405, headers: { Allow: "POST" } });
     if (gets.has(path)) {
